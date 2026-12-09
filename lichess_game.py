@@ -638,7 +638,7 @@ class LichessGame:
         if not self._has_time(self.config.online_moves.chessdb.min_time):
             return
 
-        if chess.popcount(self.board.occupied) <= 7:
+        if self.board.piece_count() <= 7:
             return
 
         start_time = time.perf_counter()
@@ -799,7 +799,7 @@ class LichessGame:
         return TablebaseResult(best_move, best_wdl, best_real_distance)
 
     async def _make_gaviota_move(self) -> MoveResponse | None:
-        match chess.popcount(self.board.occupied):
+        match self.board.piece_count():
             case pieces if pieces > self.config.gaviota.max_pieces + 1:
                 return
             case pieces if pieces == self.config.gaviota.max_pieces + 1:
@@ -841,7 +841,7 @@ class LichessGame:
         return MoveResponse(result.move, message, is_draw=offer_draw, is_lost=resign)
 
     async def _make_syzygy_move(self) -> MoveResponse | None:
-        match chess.popcount(self.board.occupied):
+        match self.board.piece_count():
             case pieces if pieces > self.syzygy_config.max_pieces + 1 or self._has_mate_score():
                 return
             case pieces if pieces == self.syzygy_config.max_pieces + 1:
@@ -925,7 +925,7 @@ class LichessGame:
 
     async def _make_egtb_move(self) -> MoveResponse | None:
         max_pieces = 8 if self.board.uci_variant == "chess" else 7
-        match chess.popcount(self.board.occupied):
+        match self.board.piece_count():
             case pieces if pieces > max_pieces + 1:
                 return
             case pieces if pieces == max_pieces + 1:

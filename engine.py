@@ -1,6 +1,7 @@
 import asyncio
 import os
 import subprocess
+from typing import Any
 
 import chess
 import chess.engine
@@ -104,23 +105,26 @@ class Engine:
     async def _configure_engine(
         engine: chess.engine.UciProtocol, engine_config: EngineConfig, syzygy_config: SyzygyConfig
     ) -> None:
+        options: dict[str, Any] = {}
+
         for name, value in engine_config.uci_options.items():
             if name.lower() in chess.engine.MANAGED_OPTIONS:
                 print(f'UCI option "{name}" ignored as it is managed by the bot.')
             elif name in engine.options:
-                await engine.configure({name: value})
+                options[name] = value
             else:
                 print(f'UCI option "{name}" ignored as it is not supported by the engine.')
 
-        if not syzygy_config.enabled:
-            return
+        if syzygy_config.enabled:
+            if "SyzygyPath" in engine.options and "SyzygyPath" not in engine_config.uci_options:
+                delimiter = ";" if os.name == "nt" else ":"
+                options["SyzygyPath"] = delimiter.join(syzygy_config.paths)
 
-        if "SyzygyPath" in engine.options and "SyzygyPath" not in engine_config.uci_options:
-            delimiter = ";" if os.name == "nt" else ":"
-            await engine.configure({"SyzygyPath": delimiter.join(syzygy_config.paths)})
+            if "SyzygyProbeLimit" in engine.options and "SyzygyProbeLimit" not in engine_config.uci_options:
+                options["SyzygyProbeLimit"] = syzygy_config.max_pieces
 
-        if "SyzygyProbeLimit" in engine.options and "SyzygyProbeLimit" not in engine_config.uci_options:
-            await engine.configure({"SyzygyProbeLimit": syzygy_config.max_pieces})
+        if options:
+            await engine.configure(options)
 
     async def make_move(
         self, board: chess.Board, white_time: float, black_time: float, increment: float
