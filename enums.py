@@ -55,5 +55,6 @@ class PerfType(StrEnum):
 
 
 class TablebaseType(StrEnum):
+    CHESSTB = "chesstb"
     GAVIOTA = "gaviota"
     SYZYGY = "syzygy"

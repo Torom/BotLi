@@ -16,7 +16,6 @@ from configs import (
     ChessDBConfig,
     CorrespondenceConfig,
     EngineConfig,
-    GaviotaConfig,
     LichessCloudConfig,
     LimitConfig,
     MatchmakingConfig,
@@ -29,6 +28,7 @@ from configs import (
     OpeningExplorerConfig,
     ResignConfig,
     SyzygyConfig,
+    TablebaseConfig,
     TournamentConfig,
 )
 
@@ -39,7 +39,8 @@ class Config:
     token: str
     engines: dict[str, EngineConfig]
     syzygy: dict[str, SyzygyConfig]
-    gaviota: GaviotaConfig
+    gaviota: TablebaseConfig
+    chesstb: TablebaseConfig
     opening_books: OpeningBooksConfig
     online_moves: OnlineMovesConfig
     offer_draw: OfferDrawConfig
@@ -70,7 +71,8 @@ class Config:
 
         engine_configs = cls._get_engine_configs(yaml_config["engines"])
         syzygy_config = cls._get_syzygy_configs(yaml_config["syzygy"])
-        gaviota_config = cls._get_gaviota_config(yaml_config["gaviota"])
+        gaviota_config = cls._get_tablebase_config(yaml_config["gaviota"], "gaviota")
+        chesstb_config = cls._get_tablebase_config(yaml_config["chesstb"], "chesstb")
         opening_books_config = cls._get_opening_books_config(yaml_config)
         online_moves_config = cls._get_online_moves_config(yaml_config["online_moves"])
         offer_draw_config = cls._get_offer_draw_config(yaml_config["offer_draw"])
@@ -90,6 +92,7 @@ class Config:
             engine_configs,
             syzygy_config,
             gaviota_config,
+            chesstb_config,
             opening_books_config,
             online_moves_config,
             offer_draw_config,
@@ -123,6 +126,7 @@ class Config:
             ("engines", dict, "Section `engines` must be a dictionary with indented keys followed by colons."),
             ("syzygy", dict, "Section `syzygy` must be a dictionary with indented keys followed by colons."),
             ("gaviota", dict, "Section `gaviota` must be a dictionary with indented keys followed by colons."),
+            ("chesstb", dict, "Section `chesstb` must be a dictionary with indented keys followed by colons."),
             (
                 "opening_books",
                 dict,
@@ -232,21 +236,21 @@ class Config:
         return syzygy_configs
 
     @staticmethod
-    def _get_gaviota_config(gaviota_section: dict[str, Any]) -> GaviotaConfig:
-        gaviota_sections: list[tuple[str, type | UnionType, str]] = [
+    def _get_tablebase_config(tb_section: dict[str, Any], name: str) -> TablebaseConfig:
+        tb_sections: list[tuple[str, type | UnionType, str]] = [
             ("enabled", bool, '"enabled" must be a bool.'),
             ("paths", list, '"paths" must be a list.'),
             ("max_pieces", int, '"max_pieces" must be an integer.'),
         ]
 
-        Config._validate_config_section(gaviota_section, "gaviota", gaviota_sections)
+        Config._validate_config_section(tb_section, name, tb_sections)
 
-        if gaviota_section["enabled"]:
-            for path in gaviota_section["paths"]:
+        if tb_section["enabled"]:
+            for path in tb_section["paths"]:
                 if not os.path.isdir(path):
-                    raise RuntimeError(f'Your gaviota directory "{path}" is not a directory.')
+                    raise RuntimeError(f'Your {name} directory "{path}" is not a directory.')
 
-        return GaviotaConfig(gaviota_section["enabled"], gaviota_section["paths"], gaviota_section["max_pieces"])
+        return TablebaseConfig(tb_section["enabled"], tb_section["paths"], tb_section["max_pieces"])
 
     @staticmethod
     def _get_opening_books_config(config: dict[str, Any]) -> OpeningBooksConfig:

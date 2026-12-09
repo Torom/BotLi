@@ -5,7 +5,7 @@
 
 **BotLi** is a bot for Lichess. It connects any [UCI](https://backscattering.de/chess/uci/) engine with the [Lichess Bot API](https://lichess.org/api#tag/Bot).
 
-It has a customizable support of Polyglot opening books, a variety of supported online opening books and an online endgame tablebase. It can query local Syzygy and Gaviota endgame tablebases.
+It has a customizable support of Polyglot opening books, a variety of supported online opening books and an online endgame tablebase. It can query local ChessTB, Syzygy and Gaviota endgame tablebases.
 
 In addition, BotLi can autonomously challenge other bots in any variant. It supports custom opening books and engines depending on color, time control and Lichess chess variant.
 

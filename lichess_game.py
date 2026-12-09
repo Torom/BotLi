@@ -1,12 +1,14 @@
+import functools
 import itertools
 import random
 import struct
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from operator import itemgetter
-from typing import Any, Literal
+from typing import Any
 
 import chess
+import chess.chesstb
 import chess.engine
 import chess.gaviota
 import chess.polyglot
@@ -47,6 +49,7 @@ class LichessGame:
         self.is_white = self.game_info.white_name == username
         self.opponent = game_info.black_opponent if self.is_white else game_info.white_opponent
         self.book_settings = self._get_book_settings()
+        self.chesstb_tablebase = self._get_chesstb_tablebase()
         self.syzygy_tablebase = self._get_syzygy_tablebase()
         self.gaviota_tablebase = self._get_gaviota_tablebase()
         self.move_sources = self._get_move_sources()
@@ -276,6 +279,9 @@ class LichessGame:
 
         for book_reader in self.book_settings.readers.values():
             book_reader.close()
+
+        if self.chesstb_tablebase:
+            self.chesstb_tablebase.close()
 
         if self.syzygy_tablebase:
             self.syzygy_tablebase.close()
@@ -730,163 +736,176 @@ class LichessGame:
         best_metric = 1_000_000
         best_real_distance = 0
         best_opponent_draw_moves = 0
+        best_is_dtm = tb_type != TablebaseType.SYZYGY
 
         board_copy = self.board.copy(stack=False)
-
-        if tb_type == TablebaseType.GAVIOTA:
-            assert self.gaviota_tablebase
-            probe_distance = self.gaviota_tablebase.probe_dtm
-        else:
-            assert self.syzygy_tablebase
-            probe_distance = self.syzygy_tablebase.probe_dtz
 
         for move in moves:
             board_copy.push(move)
 
             if board_copy.is_checkmate():
-                return TablebaseResult(move, 2, 0)
+                return TablebaseResult(move, 2, 0, is_dtm=tb_type != TablebaseType.SYZYGY)
 
-            distance = -probe_distance(board_copy)
-            wdl = self._value_to_wdl(distance, board_copy.halfmove_clock)
-
-            metric = distance
-            real_distance = distance
-
-            if tb_type == TablebaseType.SYZYGY and board_copy.halfmove_clock == 0:
-                if wdl < 0:
-                    metric += 10_000
-                elif wdl > 0:
-                    metric -= 10_000
+            wdl, metric, real_distance, is_dtm = self._probe_position(board_copy, tb_type)
 
             opponent_draw_moves = 0
             if best_wdl <= 0 and wdl == 0:
                 for opponent_move in board_copy.legal_moves:
                     board_copy.push(opponent_move)
 
-                    opponent_distance = -probe_distance(board_copy)
-                    opponent_wdl = self._value_to_wdl(opponent_distance, board_copy.halfmove_clock)
-
+                    opponent_wdl, _, _, _ = self._probe_position(board_copy, tb_type)
                     if opponent_wdl == 0:
                         opponent_draw_moves += 1
 
                     board_copy.pop()
 
-            if best_move:
-                if wdl > best_wdl:
-                    best_move = move
-                    best_wdl = wdl
-                    best_metric = metric
-                    best_real_distance = real_distance
-                    best_opponent_draw_moves = opponent_draw_moves
-                elif wdl == best_wdl:
-                    if wdl == 0:
-                        if opponent_draw_moves < best_opponent_draw_moves:
-                            best_move = move
-                            best_opponent_draw_moves = opponent_draw_moves
-                    elif metric < best_metric:
-                        best_move = move
-                        best_metric = metric
-                        best_real_distance = real_distance
-            else:
+            is_better = (
+                not best_move
+                or wdl > best_wdl
+                or (
+                    wdl == best_wdl
+                    and (opponent_draw_moves < best_opponent_draw_moves if wdl == 0 else metric < best_metric)
+                )
+            )
+            if is_better:
                 best_move = move
                 best_wdl = wdl
                 best_metric = metric
                 best_real_distance = real_distance
                 best_opponent_draw_moves = opponent_draw_moves
+                best_is_dtm = is_dtm
 
             board_copy.pop()
 
-        return TablebaseResult(best_move, best_wdl, best_real_distance)
+        return TablebaseResult(best_move, best_wdl, best_real_distance, best_is_dtm)
 
-    async def _make_gaviota_move(self) -> MoveResponse | None:
+    def _probe_position(self, board: chess.Board, tb_type: TablebaseType) -> tuple[int, int, int, bool]:
+        match tb_type:
+            case TablebaseType.GAVIOTA:
+                assert self.gaviota_tablebase
+                distance = -self.gaviota_tablebase.probe_dtm(board)
+                wdl = self._value_to_wdl(distance, board.halfmove_clock)
+                return wdl, distance, distance, True
+            case TablebaseType.SYZYGY:
+                assert self.syzygy_tablebase
+                distance = -self.syzygy_tablebase.probe_dtz(board)
+                wdl = self._value_to_wdl(distance, board.halfmove_clock)
+                metric = self._adjust_dtz_metric(distance, wdl, board.halfmove_clock)
+                return wdl, metric, distance, False
+            case TablebaseType.CHESSTB:
+                if board.piece_count() <= 2:
+                    return 0, 0, 0, True
+
+                assert self.chesstb_tablebase
+                probe = self.chesstb_tablebase.probe(board)
+                if probe.wdl is None:
+                    raise chess.chesstb.MissingTableError("Position not in ChessTB")
+
+                raw_wdl = -probe.wdl
+                if probe.wdl50 == 0 and abs(raw_wdl) == 2:
+                    wdl = raw_wdl // 2
+                elif probe.wdl50 is None and probe.dtm is not None:
+                    wdl = self._value_to_wdl(-probe.dtm, board.halfmove_clock)
+                else:
+                    wdl = raw_wdl
+
+                if probe.dtm50 is not None and wdl in {2, -2}:
+                    distance = -probe.dtm50
+                    return wdl, distance, distance, True
+
+                if probe.dtm is not None and wdl in {2, -2}:
+                    distance = -probe.dtm
+                    return wdl, distance, distance, True
+
+                if probe.dtz is not None:
+                    distance = -probe.dtz
+                    return wdl, self._adjust_dtz_metric(distance, wdl, board.halfmove_clock), distance, False
+
+                if probe.dtm50 is not None or probe.dtm is not None:
+                    return wdl, 0, 0, True
+
+                raise chess.chesstb.MissingTableError("No distance table in ChessTB")
+
+    @staticmethod
+    def _adjust_dtz_metric(distance: int, wdl: int, halfmove_clock: int) -> int:
+        if halfmove_clock == 0:
+            if wdl < 0:
+                return distance + 10_000
+
+            if wdl > 0:
+                return distance - 10_000
+
+        return distance
+
+    async def _make_tablebase_move(self, tb_type: TablebaseType) -> MoveResponse | None:
+        match tb_type:
+            case TablebaseType.CHESSTB:
+                max_pieces = self.config.chesstb.max_pieces
+                label = "ChessTB:"
+            case TablebaseType.GAVIOTA:
+                max_pieces = self.config.gaviota.max_pieces
+                label = "Gaviota:"
+            case TablebaseType.SYZYGY:
+                max_pieces = self.syzygy_config.max_pieces
+                label = "Syzygy: "
+
         match self.board.piece_count():
-            case pieces if pieces > self.config.gaviota.max_pieces + 1:
+            case pieces if pieces > max_pieces + 1:
                 return
-            case pieces if pieces == self.config.gaviota.max_pieces + 1:
+            case pieces if pieces == max_pieces + 1:
                 if self._has_mate_score():
                     return
 
                 try:
-                    result = self._probe_tablebase(self.board.generate_legal_captures(), TablebaseType.GAVIOTA)
+                    result = self._probe_tablebase(self.board.generate_legal_captures(), tb_type)
                 except KeyError:
                     return
 
                 if result.wdl < 2:
                     return
             case _:
+                if tb_type == TablebaseType.SYZYGY and self._has_mate_score():
+                    return
+
                 try:
-                    result = self._probe_tablebase(self.board.generate_legal_moves(), TablebaseType.GAVIOTA)
+                    result = self._probe_tablebase(self.board.generate_legal_moves(), tb_type)
                 except KeyError:
                     return
+
+        if not result.is_dtm and self._has_mate_score():
+            return
 
         match result.wdl:
             case 2:
-                egtb_info = self._format_egtb_info("win", dtm=result.distance)
-                offer_draw = False
-                resign = False
-            case 0:
-                egtb_info = self._format_egtb_info("draw", dtm=0)
-                offer_draw = True
-                resign = False
-            case -2:
-                egtb_info = self._format_egtb_info("loss", dtm=result.distance)
-                offer_draw = False
-                resign = True
-            case _:
-                return
-
-        if self.engine:
-            await self.engine.stop_pondering(self.board)
-        message = f"Gaviota: {self._format_move(result.move):14} {egtb_info}"
-        return MoveResponse(result.move, message, is_draw=offer_draw, is_lost=resign)
-
-    async def _make_syzygy_move(self) -> MoveResponse | None:
-        match self.board.piece_count():
-            case pieces if pieces > self.syzygy_config.max_pieces + 1 or self._has_mate_score():
-                return
-            case pieces if pieces == self.syzygy_config.max_pieces + 1:
-                try:
-                    result = self._probe_tablebase(self.board.generate_legal_captures(), TablebaseType.SYZYGY)
-                except KeyError:
-                    return
-
-                if result.wdl < 2:
-                    return
-            case _:
-                try:
-                    result = self._probe_tablebase(self.board.generate_legal_moves(), TablebaseType.SYZYGY)
-                except KeyError:
-                    return
-
-        match result.wdl:
-            case 2:
-                egtb_info = self._format_egtb_info("win", dtz=result.distance)
-                offer_draw = False
-                resign = False
+                outcome, offer_draw, resign = "win", False, False
             case 1:
-                egtb_info = self._format_egtb_info("cursed win", dtz=result.distance)
-                offer_draw = False
-                resign = False
+                if result.is_dtm:
+                    return
+
+                outcome, offer_draw, resign = "cursed win", False, False
             case 0:
-                egtb_info = self._format_egtb_info("draw", dtz=0)
-                offer_draw = True
-                resign = False
+                outcome, offer_draw, resign = "draw", True, False
             case -1:
-                egtb_info = self._format_egtb_info("blessed loss", dtz=result.distance)
-                offer_draw = True
-                resign = False
+                if result.is_dtm:
+                    return
+
+                outcome, offer_draw, resign = "blessed loss", True, False
             case -2:
-                egtb_info = self._format_egtb_info("loss", dtz=result.distance)
-                offer_draw = False
-                resign = True
+                outcome, offer_draw, resign = "loss", False, True
+            case _:
+                return
+
+        egtb_info = self._format_egtb_info(
+            outcome, dtz=None if result.is_dtm else result.distance, dtm=result.distance if result.is_dtm else None
+        )
 
         if self.engine:
             await self.engine.stop_pondering(self.board)
-        message = f"Syzygy:  {self._format_move(result.move):14} {egtb_info}"
+        message = f"{label} {self._format_move(result.move):14} {egtb_info}"
         return MoveResponse(result.move, message, is_draw=offer_draw, is_lost=resign)
 
     @staticmethod
-    def _value_to_wdl(value: int, halfmove_clock: int) -> Literal[-2, -1, 0, 1, 2]:
+    def _value_to_wdl(value: int, halfmove_clock: int) -> int:
         if value > 0:
             if value + halfmove_clock <= 100:
                 return 2
@@ -901,8 +920,19 @@ class LichessGame:
 
         return 0
 
+    def _get_chesstb_tablebase(self) -> chess.chesstb.Tablebase | None:
+        if not (self.config.chesstb.enabled and self.board.uci_variant == "chess" and self.config.chesstb.paths):
+            return
+
+        tablebase = chess.chesstb.open_tablebase(self.config.chesstb.paths[0])
+
+        for path in self.config.chesstb.paths[1:]:
+            tablebase.add_directory(path)
+
+        return tablebase
+
     def _get_syzygy_tablebase(self) -> chess.syzygy.Tablebase | None:
-        if not (self.syzygy_config.enabled and self.syzygy_config.instant_play):
+        if not (self.syzygy_config.enabled and self.syzygy_config.instant_play and self.syzygy_config.paths):
             return
 
         tablebase = chess.syzygy.open_tablebase(self.syzygy_config.paths[0], VariantBoard=type(self.board))
@@ -913,7 +943,7 @@ class LichessGame:
         return tablebase
 
     def _get_gaviota_tablebase(self) -> chess.gaviota.PythonTablebase | chess.gaviota.NativeTablebase | None:
-        if not self.config.gaviota.enabled:
+        if not (self.config.gaviota.enabled and self.board.uci_variant == "chess" and self.config.gaviota.paths):
             return
 
         tablebase = chess.gaviota.open_tablebase(self.config.gaviota.paths[0])
@@ -1058,11 +1088,14 @@ class LichessGame:
     def _get_endgame_sources(self) -> list[Callable[[], Awaitable[MoveResponse | None]]]:
         sources: list[Callable[[], Awaitable[MoveResponse | None]]] = []
 
-        if self.config.gaviota.enabled and self.board.uci_variant == "chess":
-            sources.append(self._make_gaviota_move)
+        if self.chesstb_tablebase:
+            sources.append(functools.partial(self._make_tablebase_move, TablebaseType.CHESSTB))
 
-        if self.syzygy_config.enabled and self.syzygy_config.instant_play:
-            sources.append(self._make_syzygy_move)
+        if self.gaviota_tablebase:
+            sources.append(functools.partial(self._make_tablebase_move, TablebaseType.GAVIOTA))
+
+        if self.syzygy_tablebase:
+            sources.append(functools.partial(self._make_tablebase_move, TablebaseType.SYZYGY))
 
         if self.config.online_moves.online_egtb.enabled and self.board.uci_variant in {"chess", "antichess", "atomic"}:
             sources.append(self._make_egtb_move)

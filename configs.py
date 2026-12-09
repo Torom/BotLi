@@ -28,18 +28,15 @@ class EngineConfig:
 
 
 @dataclass
-class SyzygyConfig:
+class TablebaseConfig:
     enabled: bool
     paths: list[str]
     max_pieces: int
-    instant_play: bool
 
 
 @dataclass
-class GaviotaConfig:
-    enabled: bool
-    paths: list[str]
-    max_pieces: int
+class SyzygyConfig(TablebaseConfig):
+    instant_play: bool
 
 
 @dataclass

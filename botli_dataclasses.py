@@ -473,8 +473,9 @@ class MoveSource:
 @dataclass
 class TablebaseResult:
     move: chess.Move
-    wdl: Literal[-2, -1, 0, 1, 2]
+    wdl: int
     distance: int
+    is_dtm: bool = False
 
 
 @dataclass

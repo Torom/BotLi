@@ -60,6 +60,12 @@ gaviota:
     - "/path/to/gaviota"
   max_pieces: 5                           # Count of max pieces in the local gaviota endgame tablebases.
 
+chesstb:
+  enabled: false                          # Activate local ChessTB endgame tablebases.
+  paths:                                  # Paths to local ChessTB endgame tablebases.
+    - "/path/to/chesstb"
+  max_pieces: 8                           # Count of max pieces in the local ChessTB endgame tablebases.
+
 opening_books:
   enabled: false                          # Activate opening books.
   priority: 400                           # Priority with which this move source is used. Higher priority is used first.
