@@ -474,8 +474,10 @@ class MoveSource:
 class TablebaseResult:
     move: chess.Move
     wdl: int
-    distance: int
-    is_dtm: bool = False
+    metric: int = 0
+    dtz: int | None = None
+    dtm: int | None = None
+    dtc: int | None = None
 
 
 @dataclass

@@ -731,12 +731,8 @@ class LichessGame:
         return MoveResponse(move, message, trusted_eval=self.config.online_moves.atomicdb.trust_eval)
 
     def _probe_tablebase(self, moves: Iterable[chess.Move], tb_type: TablebaseType) -> TablebaseResult:
-        best_move = chess.Move.null()
-        best_wdl = -2
-        best_metric = 1_000_000
-        best_real_distance = 0
+        best = TablebaseResult(chess.Move.null(), -2, 1_000_000)
         best_opponent_draw_moves = 0
-        best_is_dtm = tb_type != TablebaseType.SYZYGY
 
         board_copy = self.board.copy(stack=False)
 
@@ -744,57 +740,56 @@ class LichessGame:
             board_copy.push(move)
 
             if board_copy.is_checkmate():
-                return TablebaseResult(move, 2, 0, is_dtm=tb_type != TablebaseType.SYZYGY)
+                return TablebaseResult(move, 2, dtm=0)
 
-            wdl, metric, real_distance, is_dtm = self._probe_position(board_copy, tb_type)
+            current = self._probe_position(board_copy, move, tb_type)
 
             opponent_draw_moves = 0
-            if best_wdl <= 0 and wdl == 0:
+            if best.wdl <= 0 and current.wdl == 0:
                 for opponent_move in board_copy.legal_moves:
                     board_copy.push(opponent_move)
 
-                    opponent_wdl, _, _, _ = self._probe_position(board_copy, tb_type)
-                    if opponent_wdl == 0:
+                    if self._probe_position(board_copy, opponent_move, tb_type).wdl == 0:
                         opponent_draw_moves += 1
 
                     board_copy.pop()
 
             is_better = (
-                not best_move
-                or wdl > best_wdl
+                not best.move
+                or current.wdl > best.wdl
                 or (
-                    wdl == best_wdl
-                    and (opponent_draw_moves < best_opponent_draw_moves if wdl == 0 else metric < best_metric)
+                    current.wdl == best.wdl
+                    and (
+                        opponent_draw_moves < best_opponent_draw_moves
+                        if current.wdl == 0
+                        else current.metric < best.metric
+                    )
                 )
             )
             if is_better:
-                best_move = move
-                best_wdl = wdl
-                best_metric = metric
-                best_real_distance = real_distance
+                best = current
                 best_opponent_draw_moves = opponent_draw_moves
-                best_is_dtm = is_dtm
 
             board_copy.pop()
 
-        return TablebaseResult(best_move, best_wdl, best_real_distance, best_is_dtm)
+        return best
 
-    def _probe_position(self, board: chess.Board, tb_type: TablebaseType) -> tuple[int, int, int, bool]:
+    def _probe_position(self, board: chess.Board, move: chess.Move, tb_type: TablebaseType) -> TablebaseResult:
         match tb_type:
             case TablebaseType.GAVIOTA:
                 assert self.gaviota_tablebase
                 distance = -self.gaviota_tablebase.probe_dtm(board)
                 wdl = self._value_to_wdl(distance, board.halfmove_clock)
-                return wdl, distance, distance, True
+                return TablebaseResult(move, wdl, distance, dtm=distance)
             case TablebaseType.SYZYGY:
                 assert self.syzygy_tablebase
                 distance = -self.syzygy_tablebase.probe_dtz(board)
                 wdl = self._value_to_wdl(distance, board.halfmove_clock)
                 metric = self._adjust_dtz_metric(distance, wdl, board.halfmove_clock)
-                return wdl, metric, distance, False
+                return TablebaseResult(move, wdl, metric, dtz=distance)
             case TablebaseType.CHESSTB:
                 if board.piece_count() <= 2:
-                    return 0, 0, 0, True
+                    return TablebaseResult(move, 0)
 
                 assert self.chesstb_tablebase
                 probe = self.chesstb_tablebase.probe(board)
@@ -809,16 +804,19 @@ class LichessGame:
                 else:
                     wdl = raw_wdl
 
-                if probe.dtm50 is not None and wdl in {2, -2}:
-                    distance = -probe.dtm50
-                    return wdl, distance, distance, True
+                dtz = -probe.dtz if probe.dtz is not None else None
+                dtc = -probe.dtc[1] if probe.dtc is not None else None
 
-                if probe.dtz is not None:
-                    distance = -probe.dtz
-                    return wdl, self._adjust_dtz_metric(distance, wdl, board.halfmove_clock), distance, False
+                if probe.dtm50 is not None and wdl in {2, -2}:
+                    dtm = -probe.dtm50
+                    return TablebaseResult(move, wdl, dtm, dtz=dtz, dtm=dtm, dtc=dtc)
+
+                if dtz is not None:
+                    metric = self._adjust_dtz_metric(dtz, wdl, board.halfmove_clock)
+                    return TablebaseResult(move, wdl, metric, dtz=dtz, dtc=dtc)
 
                 if probe.dtm50 is not None or probe.dtm is not None:
-                    return wdl, 0, 0, True
+                    return TablebaseResult(move, wdl, dtc=dtc)
 
                 raise chess.chesstb.MissingTableError("No distance table in ChessTB")
 
@@ -868,21 +866,21 @@ class LichessGame:
                 except KeyError:
                     return
 
-        if not result.is_dtm and self._has_mate_score():
+        if result.dtm is None and self._has_mate_score():
             return
 
         match result.wdl:
             case 2:
                 outcome, offer_draw, resign = "win", False, False
             case 1:
-                if result.is_dtm:
+                if result.dtz is None:
                     return
 
                 outcome, offer_draw, resign = "cursed win", False, False
             case 0:
                 outcome, offer_draw, resign = "draw", True, False
             case -1:
-                if result.is_dtm:
+                if result.dtz is None:
                     return
 
                 outcome, offer_draw, resign = "blessed loss", True, False
@@ -891,9 +889,7 @@ class LichessGame:
             case _:
                 return
 
-        egtb_info = self._format_egtb_info(
-            outcome, dtz=None if result.is_dtm else result.distance, dtm=result.distance if result.is_dtm else None
-        )
+        egtb_info = self._format_egtb_info(outcome, result.dtz, result.dtm, result.dtc)
 
         if self.engine:
             await self.engine.stop_pondering(self.board)
