@@ -20,8 +20,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "pyright",
     "ruff",
+    "ty",
 ]
 
 [project.urls]
@@ -53,3 +53,6 @@ max-args = 12
 max-statements = 100
 max-returns = 24
 max-branches = 24
+
+[tool.ty.environment]
+python-version = "3.11"

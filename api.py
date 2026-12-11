@@ -13,26 +13,26 @@ from config import Config
 from enums import DeclineReason, Variant
 
 logger = logging.getLogger(__name__)
-BASIC_RETRY_CONDITIONS = {
-    "retry": retry_if_exception_type((aiohttp.ClientError, TimeoutError)),
-    "wait": wait_fixed(5.0),
-    "before_sleep": before_sleep_log(logger, logging.DEBUG),
-}
-JSON_RETRY_CONDITIONS = {
-    "retry": retry_if_exception_type((aiohttp.ClientError, json.JSONDecodeError, TimeoutError)),
-    "wait": wait_fixed(5.0),
-    "before_sleep": before_sleep_log(logger, logging.DEBUG),
-}
-GAME_STREAM_RETRY_CONDITIONS = {
-    "retry": retry_if_exception_type((aiohttp.ClientError, json.JSONDecodeError, TimeoutError)),
-    "wait": wait_fixed(1.0),
-    "before_sleep": before_sleep_log(logger, logging.DEBUG),
-}
-MOVE_RETRY_CONDITIONS = {
-    "retry": retry_if_exception_type((aiohttp.ClientError, TimeoutError)),
-    "wait": wait_fixed(1.0),
-    "before_sleep": before_sleep_log(logger, logging.DEBUG),
-}
+basic_retry = retry(
+    retry=retry_if_exception_type((aiohttp.ClientError, TimeoutError)),
+    wait=wait_fixed(5.0),
+    before_sleep=before_sleep_log(logger, logging.DEBUG),
+)
+json_retry = retry(
+    retry=retry_if_exception_type((aiohttp.ClientError, json.JSONDecodeError, TimeoutError)),
+    wait=wait_fixed(5.0),
+    before_sleep=before_sleep_log(logger, logging.DEBUG),
+)
+game_stream_retry = retry(
+    retry=retry_if_exception_type((aiohttp.ClientError, json.JSONDecodeError, TimeoutError)),
+    wait=wait_fixed(1.0),
+    before_sleep=before_sleep_log(logger, logging.DEBUG),
+)
+move_retry = retry(
+    retry=retry_if_exception_type((aiohttp.ClientError, TimeoutError)),
+    wait=wait_fixed(1.0),
+    before_sleep=before_sleep_log(logger, logging.DEBUG),
+)
 STREAM_TIMEOUT = aiohttp.ClientTimeout(sock_connect=5.0, sock_read=9.0)
 
 
@@ -59,7 +59,7 @@ class API:
         await self.lichess_session.close()
         await self.external_session.close()
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def abort_game(self, game_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"/api/bot/game/{game_id}/abort") as response:
@@ -69,7 +69,7 @@ class API:
             print(e)
             return False
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def accept_challenge(self, challenge_id: str) -> bool:
         async with self.lichess_session.post(f"/api/challenge/{challenge_id}/accept") as response:
             json_response = await response.json()
@@ -78,7 +78,7 @@ class API:
                 return False
             return True
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def cancel_challenge(self, challenge_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"/api/challenge/{challenge_id}/cancel") as response:
@@ -88,7 +88,7 @@ class API:
             print(e)
             return False
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def claim_draw(self, game_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"https://lichess.org/api/bot/game/{game_id}/claim-draw") as response:
@@ -98,7 +98,7 @@ class API:
             print(e)
             return False
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def claim_victory(self, game_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"/api/bot/game/{game_id}/claim-victory") as response:
@@ -172,7 +172,7 @@ class API:
         except TimeoutError:
             queue.put_nowait(ApiChallengeResponse(has_timed_out=True))
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def decline_challenge(self, challenge_id: str, reason: DeclineReason) -> bool:
         try:
             async with self.lichess_session.post(
@@ -194,7 +194,7 @@ class API:
         except TimeoutError:
             print("Error downloading blacklist: Request timed out.")
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_account(self) -> dict[str, Any]:
         async with self.lichess_session.get("/api/account") as response:
             json_response = await response.json()
@@ -202,7 +202,7 @@ class API:
                 raise RuntimeError(f"Account error: {json_response['error']}")
             return json_response
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_atomicdb_eval(self, fen: str, timeout: int) -> dict[str, Any] | None:
         try:
             async with self.external_session.get(
@@ -261,40 +261,40 @@ class API:
         except TimeoutError:
             print(f"EGTB: Timed out after {timeout} second(s).")
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_event_stream(self, queue: asyncio.Queue[dict[str, Any]]) -> None:
         async with self.lichess_session.get("/api/stream/event", timeout=STREAM_TIMEOUT) as response:
             async for line in response.content:
                 if line.strip():
                     queue.put_nowait(json.loads(line))
 
-    @retry(**GAME_STREAM_RETRY_CONDITIONS)
+    @game_stream_retry
     async def get_game_stream(self, game_id: str, queue: asyncio.Queue[dict[str, Any]]) -> None:
         async with self.lichess_session.get(f"/api/bot/game/stream/{game_id}", timeout=STREAM_TIMEOUT) as response:
             async for line in response.content:
                 if line.strip():
                     queue.put_nowait(json.loads(line))
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_online_bots(self) -> list[dict[str, Any]]:
         async with self.lichess_session.get("/api/bot/online", params={"nb": 512}, timeout=STREAM_TIMEOUT) as response:
             return [json.loads(line) async for line in response.content if line.strip()]
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_team_tournaments_created(self, team_id: str) -> list[dict[str, Any]]:
         async with self.lichess_session.get(
             f"/api/team/{team_id}/arena", params={"status": "created"}, timeout=STREAM_TIMEOUT
         ) as response:
             return [json.loads(line) async for line in response.content if line.strip()]
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_team_tournaments_started(self, team_id: str) -> list[dict[str, Any]]:
         async with self.lichess_session.get(
             f"/api/team/{team_id}/arena", params={"status": "started"}, timeout=STREAM_TIMEOUT
         ) as response:
             return [json.loads(line) async for line in response.content if line.strip()]
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_user_tournaments(self, username: str) -> list[dict[str, Any]]:
         async with self.lichess_session.get(
             f"/api/user/{username}/tournament/created",
@@ -330,26 +330,26 @@ class API:
         except TimeoutError:
             print(f"Explore: Timed out after {timeout} second(s).")
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_token_scopes(self, token: str) -> str:
         async with self.lichess_session.post("/api/token/test", data=token) as response:
             json_response = await response.json()
             return json_response[token]["scopes"]
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_tournament_info(self, tournament_id: str) -> dict[str, Any]:
         async with self.lichess_session.get(f"/api/tournament/{tournament_id}") as response:
             if response.status == 404:
                 return {}
             return await response.json()
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def get_user_status(self, username: str) -> dict[str, Any]:
         async with self.lichess_session.get("/api/users/status", params={"ids": username}) as response:
             json_response = await response.json()
             return json_response[0]
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def handle_takeback(self, game_id: str, accept: bool) -> bool:
         accept_str = "yes" if accept else "no"
         async with self.lichess_session.post(f"/api/bot/game/{game_id}/takeback/{accept_str}") as response:
@@ -359,7 +359,7 @@ class API:
                 return False
             return True
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def join_team(self, team: str, password: str | None) -> bool:
         data = {"password": password} if password else None
         async with self.lichess_session.post(f"/team/{team.lower()}/join", data=data) as response:
@@ -369,7 +369,7 @@ class API:
                 return False
             return True
 
-    @retry(**JSON_RETRY_CONDITIONS)
+    @json_retry
     async def join_tournament(self, tournament_id: str, team: str | None, password: str | None) -> bool:
         data: dict[str, str] = {}
         if team:
@@ -391,7 +391,7 @@ class API:
         except (aiohttp.ClientError, TimeoutError):
             return float("NaN")
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def resign_game(self, game_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"/api/bot/game/{game_id}/resign") as response:
@@ -416,7 +416,7 @@ class API:
         except (aiohttp.ClientError, TimeoutError):
             return False
 
-    @retry(**MOVE_RETRY_CONDITIONS)
+    @move_retry
     async def send_move(self, game_id: str, uci_move: str, offer_draw: bool) -> bool:
         try:
             async with self.lichess_session.post(
@@ -433,7 +433,7 @@ class API:
                 print(e)
             return False
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def upgrade_account(self) -> bool:
         try:
             async with self.lichess_session.post("/api/bot/account/upgrade") as response:
@@ -443,7 +443,7 @@ class API:
             print(e)
             return False
 
-    @retry(**BASIC_RETRY_CONDITIONS)
+    @basic_retry
     async def withdraw_tournament(self, tournament_id: str) -> bool:
         try:
             async with self.lichess_session.post(f"/api/tournament/{tournament_id}/withdraw") as response:

@@ -3,7 +3,7 @@ import sys
 import textwrap
 from contextvars import ContextVar
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import chess
 import chess.variant
@@ -33,7 +33,7 @@ def install_colored_print() -> None:
 
         _original_print(*values, sep=sep, end=end, file=file, flush=flush)
 
-    builtins.print = colored_print
+    builtins.print = cast(Any, colored_print)
 
 
 ALIASES = {

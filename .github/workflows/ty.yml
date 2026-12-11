@@ -1,14 +1,14 @@
-name: Pyright
+name: ty
 
 on:
   push:
     paths:
-      - '.github/workflows/pyright.yml'
+      - '.github/workflows/ty.yml'
       - 'pyproject.toml'
       - '**.py'
   pull_request:
     paths:
-      - '.github/workflows/pyright.yml'
+      - '.github/workflows/ty.yml'
       - 'pyproject.toml'
       - '**.py'
 
@@ -29,6 +29,6 @@ jobs:
     - name: Install BotLi
       run: |
         uv sync --dev
-    - name: Analysing the code with pyright
+    - name: Analysing the code with ty
       run: |
-        uv run pyright --pythonversion 3.11
+        uv run ty check --python-version 3.11

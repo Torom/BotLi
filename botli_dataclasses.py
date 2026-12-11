@@ -314,9 +314,9 @@ class GameInformation:
         if self.initial_time_ms is None or self.increment_ms is None:
             return f"{self.days_per_turn}d" if self.days_per_turn else "unlimited"
 
-        initial_time_min = self.initial_time_ms / 60_000
-        if initial_time_min.is_integer():
-            initial_time_min = int(initial_time_min)
+        initial_time_min = (
+            self.initial_time_ms // 60_000 if self.initial_time_ms % 60_000 == 0 else self.initial_time_ms / 60_000
+        )
         return f"{initial_time_min}+{self.increment_ms // 1000}"
 
     @property
@@ -325,8 +325,8 @@ class GameInformation:
             return f"TC: {'Unlimited' if self.days_per_turn is None else self.tc_str}"
 
         initial_time_min = self.initial_time_ms / 60_000
-        if initial_time_min.is_integer():
-            initial_time_str = str(int(initial_time_min))
+        if self.initial_time_ms % 60_000 == 0:
+            initial_time_str = str(self.initial_time_ms // 60_000)
         elif initial_time_min == 0.25:
             initial_time_str = "¼"
         elif initial_time_min == 0.5:
@@ -421,8 +421,8 @@ class MatchmakingType:
 
     def __str__(self) -> str:
         initial_time_min = self.initial_time / 60
-        if initial_time_min.is_integer():
-            initial_time_str = str(int(initial_time_min))
+        if self.initial_time % 60 == 0:
+            initial_time_str = str(self.initial_time // 60)
         elif initial_time_min == 0.25:
             initial_time_str = "¼"
         elif initial_time_min == 0.5:
