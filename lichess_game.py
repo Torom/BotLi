@@ -813,10 +813,6 @@ class LichessGame:
                     distance = -probe.dtm50
                     return wdl, distance, distance, True
 
-                if probe.dtm is not None and wdl in {2, -2}:
-                    distance = -probe.dtm
-                    return wdl, distance, distance, True
-
                 if probe.dtz is not None:
                     distance = -probe.dtz
                     return wdl, self._adjust_dtz_metric(distance, wdl, board.halfmove_clock), distance, False
