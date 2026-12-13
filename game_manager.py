@@ -23,6 +23,7 @@ class GameManager:
 
         self.challenger = Challenger(api)
         self.changed_event = Event()
+        self.ready_event = Event()
         self.matchmaking = Matchmaking(api, config, username)
 
         self.challenge_requests: deque[ChallengeRequest] = deque()
@@ -53,6 +54,7 @@ class GameManager:
         if self.config.tournament.tracked_users or self.config.tournament.tracked_teams:
             self.track_tournaments_task = asyncio.create_task(self._track_tournaments())
 
+        self.changed_event.set()
         while self.is_running:
             timed_out = False
             try:
@@ -88,7 +90,9 @@ class GameManager:
                 await self._check_matchmaking()
 
             self._grant_correspondence_slots()
+            self.ready_event.set()
 
+        self.ready_event.set()
         if self.track_tournaments_task:
             self.track_tournaments_task.cancel()
 
@@ -362,8 +366,8 @@ class GameManager:
         if not is_correspondence and self.reserved_game_spots > 0:
             self.reserved_game_spots -= 1
 
-        if "tournamentId" in game_event and game_event["tournamentId"] not in self.tournaments:
-            tournament_info = await self.api.get_tournament_info(game_event["tournamentId"])
+        if (tournament_id := game_event.get("tournamentId")) and tournament_id not in self.tournaments:
+            tournament_info = await self.api.get_tournament_info(tournament_id)
             tournament = Tournament.from_tournament_info(tournament_info, self.config.tournament.waiting_period)
             tournament.end_task = asyncio.create_task(self._tournament_end_task(tournament))
             self.tournaments[tournament.id_] = tournament

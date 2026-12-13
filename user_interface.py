@@ -60,19 +60,23 @@ class UserInterface:
             await self._download_online_blacklists()
 
             self.game_manager = GameManager(self.api, self.config, username)
-            self.game_manager_task = asyncio.create_task(self.game_manager.run())
-
             self.event_handler = EventHandler(self.api, self.config, username, self.game_manager)
-            self.event_handler_task = asyncio.create_task(self.event_handler.run())
+            self.game_manager_task: asyncio.Task[None] | None = None
+            self.event_handler_task: asyncio.Task[None] | None = None
 
             signal.signal(signal.SIGTERM, self.signal_handler)
 
-            if commands:
-                # Short timeout to receive ongoing games first
-                await asyncio.sleep(0.5)
+            for game in await self.api.get_ongoing_games():
+                game["id"] = game["gameId"]
+                self.game_manager.on_game_started(game)
 
-                for command in commands:
-                    await self._handle_command(command)
+            for command in commands:
+                await self._handle_command(command)
+
+            self.game_manager_task = asyncio.create_task(self.game_manager.run())
+            await self.game_manager.ready_event.wait()
+
+            self.event_handler_task = asyncio.create_task(self.event_handler.run())
 
             if not sys.stdin.isatty():
                 await self.game_manager_task
@@ -272,8 +276,10 @@ class UserInterface:
     async def _quit(self) -> None:
         self.game_manager.stop()
         print("Terminating program ...")
-        self.event_handler_task.cancel()
-        await self.game_manager_task
+        if self.event_handler_task:
+            self.event_handler_task.cancel()
+        if self.game_manager_task:
+            await self.game_manager_task
 
     def _rechallenge(self) -> None:
         last_challenge_event = self.event_handler.last_challenge_event

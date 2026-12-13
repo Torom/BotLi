@@ -276,6 +276,12 @@ class API:
                     queue.put_nowait(json.loads(line))
 
     @json_retry
+    async def get_ongoing_games(self) -> list[dict[str, Any]]:
+        async with self.lichess_session.get("/api/account/playing", params={"nb": 50}) as response:
+            response.raise_for_status()
+            return (await response.json())["nowPlaying"]
+
+    @json_retry
     async def get_online_bots(self) -> list[dict[str, Any]]:
         async with self.lichess_session.get("/api/bot/online", params={"nb": 512}, timeout=STREAM_TIMEOUT) as response:
             return [json.loads(line) async for line in response.content if line.strip()]
