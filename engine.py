@@ -27,6 +27,7 @@ class Engine:
         self.opponent = opponent
         self.limit_config = limit_config
         self.is_correspondence = is_correspondence
+        self.is_pondering = False
 
     @classmethod
     async def from_config(
@@ -153,17 +154,19 @@ class Engine:
             )
             ponder = self.ponder
 
-        result = await self.engine.play(board, limit, info=chess.engine.INFO_ALL, ponder=ponder)
+        self.is_pondering = False
+        result = await self.engine.play(board.copy(), limit, info=chess.engine.INFO_ALL, ponder=ponder)
 
         if not result.move:
             raise chess.engine.EngineTerminatedError("Engine could not make a move!")
 
+        self.is_pondering = ponder and result.ponder is not None
         return result.move, result.info
 
-    async def stop_pondering(self, board: chess.Board) -> None:
-        if self.ponder:
-            self.ponder = False
-            await self.engine.play(board, chess.engine.Limit(depth=1), ponder=False)
+    async def stop_pondering(self) -> None:
+        if self.is_pondering:
+            self.is_pondering = False
+            await self.engine.ping()
 
     async def close(self) -> None:
         try:

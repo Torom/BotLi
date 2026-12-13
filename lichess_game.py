@@ -186,6 +186,9 @@ class LichessGame:
     async def make_source_move(self) -> LichessMove | None:
         for move_source in self.move_sources:
             if move_response := await move_source():
+                if self.engine:
+                    await self.engine.stop_pondering()
+
                 self.board.push(move_response.move)
 
                 message = f"{move_response.public_message} {move_response.private_message}".strip()
@@ -890,9 +893,6 @@ class LichessGame:
                 return
 
         egtb_info = self._format_egtb_info(outcome, result.dtz, result.dtm, result.dtc)
-
-        if self.engine:
-            await self.engine.stop_pondering(self.board)
         message = f"{label} {self._format_move(result.move):14} {egtb_info}"
         return MoveResponse(result.move, message, is_draw=offer_draw, is_lost=resign)
 
