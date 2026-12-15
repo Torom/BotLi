@@ -39,6 +39,7 @@ class Game:
 
         self.takeback_count = 0
         self.was_aborted = False
+        self.opponent_unresponsive = False
         self.ejected_tournament: str | None = None
 
         self.move_task: asyncio.Task[None] | None = None
@@ -97,9 +98,11 @@ class Game:
                     case "opponentGone":
                         if not self.move_task and event.get("claimWinInSeconds") == 0:
                             if self.lichess_game.has_insufficient_material:
-                                await self.api.claim_draw(self.info.id_)
+                                claimed = await self.api.claim_draw(self.info.id_)
                             else:
-                                await self.api.claim_victory(self.info.id_)
+                                claimed = await self.api.claim_victory(self.info.id_)
+                            if claimed:
+                                self.opponent_unresponsive = True
                         continue
                     case "gameFull":
                         event = event["state"]
@@ -209,7 +212,9 @@ class Game:
 
         if not self.lichess_game.is_our_turn and self.lichess_game.is_abortable:
             print("Aborting game ...")
-            await self.api.abort_game(self.info.id_)
+            self.opponent_unresponsive = True
+            if not await self.api.abort_game(self.info.id_):
+                self.opponent_unresponsive = False
             await self.chatter.send_abortion_message()
 
         self.abortion_task = None

@@ -53,17 +53,19 @@ class Bot:
 @dataclass
 class Challenge:
     challenge_id: str
+    challenger_username: str
     priority: int
     is_correspondence: bool = False
 
     @classmethod
     def from_challenge_event(cls, challenge_event: dict[str, Any]) -> "Challenge":
         challenge_id = challenge_event["id"]
+        challenger_username = challenge_event["challenger"]["name"]
         title = challenge_event["challenger"].get("title")
         priority = PRIORITIES.get(title, 0)
         is_correspondence = challenge_event["speed"] == "correspondence"
 
-        return Challenge(challenge_id, priority, is_correspondence)
+        return Challenge(challenge_id, challenger_username, priority, is_correspondence)
 
     def __eq__(self, value: object) -> bool:
         if isinstance(value, Challenge):

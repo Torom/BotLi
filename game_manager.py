@@ -10,6 +10,7 @@ from botli_dataclasses import Challenge, ChallengeRequest, Tournament, Tournamen
 from challenger import Challenger
 from config import Config
 from correspondence_game import CorrespondenceGame
+from enums import DeclineReason
 from game import Game
 from matchmaking import Matchmaking
 from utils import GAME_COLORS, game_color, get_future_timestamp
@@ -359,6 +360,9 @@ class GameManager:
             if not isinstance(game, CorrespondenceGame):
                 self._set_next_matchmaking(self.config.matchmaking.delay)
 
+            if game.opponent_unresponsive and (opponent_name := game.lichess_game.opponent.name):
+                await self._decline_open_challenges_from(opponent_name)
+
             self.changed_event.set()
 
     async def _start_game(self, game_event: dict[str, Any]) -> None:
@@ -404,6 +408,18 @@ class GameManager:
     async def _accept_challenge(self, challenge: Challenge) -> None:
         if await self.api.accept_challenge(challenge.challenge_id) and not challenge.is_correspondence:
             self.reserved_game_spots += 1
+
+    async def _decline_open_challenges_from(self, opponent_name: str) -> None:
+        challenges = [c for c in self.open_challenges if c.challenger_username == opponent_name]
+        if not challenges:
+            return
+
+        for challenge in challenges:
+            self.open_challenges.remove(challenge)
+
+        print(f"Declining {len(challenges)} queued challenge(s) from unresponsive opponent {opponent_name}.")
+        for challenge in challenges:
+            await self.api.decline_challenge(challenge.challenge_id, DeclineReason.LATER)
 
     def _is_matchmaking_due(self, timed_out: bool) -> bool:
         if timed_out or self._matchmaking_deferred:
