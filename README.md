@@ -1,68 +1,91 @@
-[![](https://dcbadge.limes.pink/api/server/https://discord.gg/6aS945KMFD?style=flat)](https://discord.gg/6aS945KMFD)
+# BotLi
 
-# Overview
+[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/6aS945KMFD?style=flat)](https://discord.gg/6aS945KMFD)
+[![pytest](https://github.com/Torom/BotLi/actions/workflows/pytest.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/pytest.yml)
+[![ty](https://github.com/Torom/BotLi/actions/workflows/ty.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/ty.yml)
+[![Ruff](https://github.com/Torom/BotLi/actions/workflows/ruff.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/ruff.yml)
+
+## Overview
 
 **BotLi** is a bot for Lichess. It connects any [UCI](https://backscattering.de/chess/uci/) engine with the [Lichess Bot API](https://lichess.org/api#tag/Bot).
 
-It has a customizable support of Polyglot opening books, a variety of supported online opening books and an online endgame tablebase. It can query local ChessTB, Syzygy and Gaviota endgame tablebases.
+- Plays standard chess, Chess960, `fromPosition`, and all Lichess variants, including correspondence games.
+- Supports local Polyglot opening books and online move sources (Lichess Opening Explorer, Lichess Cloud Eval, ChessDB, AtomicDB, and Lichess online tablebases).
+- Queries local ChessTB, Syzygy, and Gaviota endgame tablebases directly.
+- Allows configuring separate engines and opening books by time control, variant, color, opponent type, rated/casual, and tournament context.
+- Supports autonomous bot-vs-bot matchmaking, automatic tournament participation, and in-game chat commands.
 
-In addition, BotLi can autonomously challenge other bots in any variant. It supports custom opening books and engines depending on color, time control and Lichess chess variant.
+If you have found a bug, please [create an issue](https://github.com/Torom/BotLi/issues/new?labels=bug&template=bug_report.md). For discussion, feature requests, and help, join the [BotLi Discord server](https://discord.gg/6aS945KMFD).
 
-If you have found a bug, please [create an issue](https://github.com/Torom/BotLi/issues/new?labels=bug&template=bug_report.md). For discussion, feature requests and help join the [BotLi Discord server](https://discord.gg/6aS945KMFD).
-
-# How to install
+## How to install
 
 First, ask yourself if there is a good reason to create another bot. If you are developing your **own engine** or have a cool idea that makes it interesting **for humans** to play against your bot, then BotLi is for you.
 
-Please refrain from creating another Stockfish bot. There are already enough of them, and that is **not** what the Lichess bot API is intended for.
+Please refrain from creating another Stockfish bot. There are already enough of them, and that is **not** what the Lichess Bot API is intended for.
 
-- Download the repo into BotLi directory: `git clone https://github.com/Torom/BotLi.git`
+- Download the repository into the `BotLi` directory: `git clone https://github.com/Torom/BotLi.git`
 - Navigate to the directory in cmd/Terminal: `cd BotLi`
 - Copy `config.yml.default` to `config.yml`
-- Customize the `config.yml` according to your needs.
+- Customize `config.yml` according to your needs.
 
-## Recommended: uv
-[uv](https://github.com/astral-sh/uv) is a modern Python project manager that handles dependencies and can also install Python itself. The readme assumes that uv is used.
+### Recommended: uv
 
- - [Install uv](https://github.com/astral-sh/uv?tab=readme-ov-file#installation)
- - Install requirements: `uv sync`
+[uv](https://github.com/astral-sh/uv) is a modern Python project manager that handles dependencies and can also install Python itself. The examples below assume that `uv` is used.
 
-## pip
-**NOTE: Only Python 3.11 or later is supported!**
+- [Install uv](https://github.com/astral-sh/uv?tab=readme-ov-file#installation)
+- Install requirements: `uv sync`
+
+### pip
+
+> [!NOTE]
+> Only Python 3.11 or later is supported.
 
 Install requirements:
+
 ```bash
 python3 -m pip install .
 ```
 
-## Lichess OAuth
+### Lichess OAuth
+
 - Create an account for your bot on [Lichess.org](https://lichess.org/signup).
-- **NOTE: If you have previously played games on an existing account, you will not be able to use it as a bot account.**
-- Once your account has been created and you are logged in, [create a personal OAuth2 token with the "Play games with the bot API" ('bot:play') scope](https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=BotLi) selected and a description added.
-- A `token` will be displayed. Store this in the `config.yml` file as the `token` field.
-- **NOTE: You won't see this token again on Lichess, so do save it.**
 
-## Setup Engine
-A separate engine can be configured for each time control and variant. By appending `_white` or `_black` to the time control, variant, `standard` or `variants`, the engine can be configured for that color only.
+> [!NOTE]
+> If you have previously played games on an existing account, you will not be able to use it as a bot account.
 
-Within the file `config.yml`:
-- Enter the directory containing the engine executable in the `engine: dir` field.
-- Enter the executable name in the `engine: name` field.
-- You need to adjust the settings in `engine: uci_options` depending on your system.
+- Once your account has been created and you are logged in, [create a personal OAuth2 token with the "Play games with the bot API" (`bot:play`) scope](https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=BotLi) selected.
+- Store the displayed token in `config.yml` as the `token` field, or export it via the `LICHESS_BOT_TOKEN` environment variable.
 
-## Setup opening book
-To use an opening book, you have to enter a name of your choice and the path to the book at the end of the config in the `books` section.
+> [!NOTE]
+> You won't see this token again on Lichess, so make sure to save it.
 
-In the upper `opening_books: books` section you only have to enter the name you just chose. In addition, different books can be used depending on the time control, white, black and for all variants. If no specific book is defined, the `standard` books are used for standard chess.
+### Setup Engine
+
+A separate engine can be configured for each time control and variant (`standard` serves as the default, `variants` as fallback for chess variants). By appending `_white`, `_black`, `_human`, `_bot`, `_rated`, `_casual`, and/or `_tournament`, an engine entry can be restricted to matching games.
+
+Within `config.yml` under `engines`:
+
+- Enter the directory containing the engine executable in `dir` (for example `engines.standard.dir`).
+- Enter the executable filename in `name`.
+- Adjust `uci_options` depending on your system and engine.
+
+### Setup opening book
+
+To use an opening book, enter a name of your choice and the path to the book at the end of `config.yml` in the `books` section.
+
+In the `opening_books: books` section you only reference the name you chose. Just like engines, different books can be configured per time control, variant, and suffixes (`_white`, `_black`, `_human`, `_bot`, `_rated`, `_casual`, `_tournament`). If no specific entry matches standard chess, `standard` is used.
 
 For example, the `books` section could look like this:
+
 ```yaml
 books:
   Goi: "./engines/Goi.bin"
   Perfect: "/home/Books/Perfect2021.bin"
   Cerebellum: "Cerebellum.bin"
 ```
+
 A corresponding `opening_books` section could look like this:
+
 ```yaml
 opening_books:
   enabled: true
@@ -84,115 +107,148 @@ opening_books:
         - Cerebellum
 ```
 
-# How to control
+## How to control
 
-## Interactive mode
+### CLI options
+
+| Option | Description |
+| --- | --- |
+| `--config`, `-c CONFIG` | Path to `config.yml` (default: `config.yml`). |
+| `--upgrade`, `-u` | Upgrade the account to a BOT account non-interactively. |
+| `--debug`, `-d` | Enable debug logging (excluding `chess.engine`). |
+| `--debug-engine` | Enable `chess.engine` UCI debug logging. |
+
+### Interactive mode
 
 In this mode the bot is controlled by commands entered into the console.
 
-### Start
+#### Start
 
 To start the bot, type:
 
 ```bash
 uv run botli
 ```
-If installed via `pip`, you can also start it directly with `botli` or `python3 -m botli`.
-The bot automatically accepts challenges. Which challenges are accepted is defined in the config in the section `challenge`.
 
-To see all commands, type:
-```
+If installed via `pip`, you can also start it directly with `botli` or `python3 -m botli`.
+
+The bot automatically accepts challenges matching the `challenge` section in `config.yml`.
+
+To see all console commands, type:
+
+```text
 help
 ```
 
-### Matchmaking
+#### Matchmaking
 
 To challenge other players with similar ratings, type:
-```
+
+```text
 matchmaking
 ```
 
-Change the settings in `matchmaking` in the config to change how this bot challenges other players. The bot will pause matchmaking for incoming challenges.
+Adjust the `matchmaking` section in `config.yml` to configure how the bot challenges other players. Incoming challenges pause matchmaking.
 
-**Note**: Lichess has a strict limit for bot vs. bot games. It is **strongly** recommended to adjust the `matchmaking` `delay` according to the time control. The recommended formula is as follows, all values in seconds:
-```python
-delay = 864 - 1.34 * initial_time - 91.76 * increment
-```
+> [!NOTE]
+> Lichess enforces strict rate limits for bot-vs-bot games. Adjust `matchmaking.delay` according to the time control. The recommended formula is (values in seconds):
+> ```python
+> delay = 864 - 1.34 * initial_time - 91.76 * increment
+> ```
 
-To exit the matchmaking mode type:
-```
+To exit matchmaking mode, type:
+
+```text
 stop
 ```
 
-### Tournament
+#### Tournament
 
-BotLi can participate in tournaments, it joins them automatically after the tournament has begun and leaves them when BotLi is terminated or the tournament is over. During participation in a tournament, one game slot is always reserved for each tournament so that the games can be played without disruption.
+BotLi can participate in tournaments: it joins them automatically once started and withdraws when BotLi exits or the tournament ends. While participating, one game slot per tournament is reserved so tournament games are not blocked.
+
 To join a tournament, type:
-```
+
+```text
 tournament TOURNAMENT_ID [TEAM_ID] [PASSWORD]
 ```
 
-Where TOURNAMENT_ID is replaced by the ID of the tournament, which is easiest to take from the URL of the tournament. TEAM_ID and PASSWORD are optional, the TEAM_ID is taken from the URL of the team page and the PASSWORD is provided by the tournament organizer. To leave a tournament, type:
-```
-leave TOURNAMENT_ID
+`TOURNAMENT_ID` can be taken from the tournament URL. `TEAM_ID` (from the team page URL) and `PASSWORD` are optional.
+
+To leave a tournament, type:
+
+```text
+leave [TOURNAMENT_ID]
 ```
 
-### Exiting
+If you are only in one tournament, `TOURNAMENT_ID` can be omitted.
+
+#### Exiting
 
 To exit the bot completely, type:
-```
+
+```text
 quit
 ```
 
-The bot will always wait until the current game is finished.
+The bot waits until running games are finished before shutting down.
 
-## Non interactive mode
+### Non-interactive mode
 
-This mode is used automatically when BotLi is used without an interactive terminal, for example as a service. In this case, the bot is controlled by passing any command at start time.
+This mode is used automatically when BotLi is started without an interactive terminal, for example as a service. Startup commands are passed directly as arguments.
 
-Note that commands consisting of several words are delimited by `"`. Any number of commands can be passed this way:
+Commands consisting of multiple words must be quoted:
+
 ```bash
 uv run botli matchmaking "tournament TOURNAMENT_ID" "create COUNT USERNAME"
 ```
 
-### Matchmaking
+#### Matchmaking
 
-To let the bot challenge other bots in non interactive mode, start it like this:
+To let the bot challenge other bots in non-interactive mode, start it like this:
 
 ```bash
 uv run botli matchmaking
 ```
 
-**CAUTION**: Lichess will rate limit you if you let matchmaking run too long without adjusting the delay accordingly.
+> [!CAUTION]
+> Lichess will rate limit your account if matchmaking runs too fast without an appropriate `delay`.
 
-### Tournament
+#### Tournament
 
-To join a tournament in non interactive mode, start it like this:
+To join a tournament in non-interactive mode, start it like this:
+
 ```bash
 uv run botli "tournament TOURNAMENT_ID TEAM_ID PASSWORD"
 ```
 
 You can also join multiple tournaments this way:
+
 ```bash
 uv run botli "tournament TOURNAMENT_ID TEAM_ID PASSWORD" "tournament TOURNAMENT2_ID TEAM2_ID PASSWORD2"
 ```
 
-## Upgrade to Bot account
+### In-game chat commands
 
-When the bot is running in interactive mode it will ask for an account upgrade if necessary.
+Players and spectators can send `!`-prefixed commands in the Lichess game chat (`!help [command]` lists them in-game):
 
-In non interactive mode the `--upgrade` flag must be set at start.
+- `!eval`, `!printeval`, `!quiet`, `!pv` (spectator chat only)
+- `!challenge`, `!draw`, `!takeback`, `!variants`
+- `!motor`, `!name`, `!cpu`, `!ram`, `!ping`
 
+### Upgrade to Bot account
+
+In interactive mode, BotLi asks whether to upgrade a regular account if necessary. In non-interactive mode, pass `--upgrade`:
 
 ```bash
 uv run botli --upgrade
 ```
 
-The account **cannot have played any game** before becoming a Bot account. The upgrade is **irreversible**. The account will only be able to play as a Bot.
+> [!WARNING]
+> The account **cannot have played any game** before becoming a BOT account. The upgrade is **irreversible** — the account will only be able to play as a BOT.
 
-## Running as a service
+### Running as a service
 
-This is an example systemd service definition:
+Example `systemd` unit file:
 
 ```ini
 [Unit]
@@ -214,10 +270,31 @@ KillMode=mixed
 WantedBy=multi-user.target
 ```
 
-If the service should run with matchmaking the `matchmaking` command must be appended at the end of the `ExecStart` line.
+To start directly in matchmaking mode, append `matchmaking` to `ExecStart`.
+
+## Development
+
+Install development dependencies (`pytest`, `pytest-asyncio`, `ruff`, `ty`):
+
+```bash
+uv sync --dev
+```
+
+Run tests, type checking, and linting:
+
+```bash
+uv run pytest -m "not integration"
+uv run ty check --python-version 3.11
+uv run ruff check
+uv run ruff format --check --diff
+```
+
+To also run the optional integration tests against a real UCI engine, Polyglot book, or local tablebases, set any of `BOTLI_TEST_ENGINE`, `BOTLI_TEST_BOOK`, `BOTLI_TEST_SYZYGY_DIR`, `BOTLI_TEST_CHESSTB_DIR`, and `BOTLI_TEST_GAVIOTA_DIR` and run `uv run pytest -m integration`.
 
 ## Acknowledgements
-Thanks to the Lichess team, especially T. Alexander Lystad and Thibault Duplessis for working with the LeelaChessZero team to get this API up. Thanks to the [Niklas Fiekas](https://github.com/niklasf) and his [python-chess](https://github.com/niklasf/python-chess) code which allows engine communication seamlessly. In addition, the idea of this bot is based on [lichess-bot-devs/lichess-bot](https://github.com/lichess-bot-devs/lichess-bot).
+
+Thanks to the Lichess team, especially T. Alexander Lystad and Thibault Duplessis for working with the LeelaChessZero team to get this API up. Thanks to [Niklas Fiekas](https://github.com/niklasf) and his [python-chess](https://github.com/niklasf/python-chess) library, which handles UCI engine communication, ChessTB/Syzygy/Gaviota endgame tablebase probing, Polyglot opening book reading, general chess logic and variant handling seamlessly. In addition, the idea of this bot is based on [lichess-bot-devs/lichess-bot](https://github.com/lichess-bot-devs/lichess-bot).
 
 ## License
+
 **BotLi** is licensed under the AGPLv3 (or any later version at your option). Check out the [LICENSE file](/LICENSE) for the full text.
