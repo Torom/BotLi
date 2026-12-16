@@ -1,0 +1,85 @@
+name: pytest
+
+on:
+  push:
+    paths:
+      - '.github/workflows/pytest.yml'
+      - 'pyproject.toml'
+      - 'config.yml.default'
+      - '**.py'
+  pull_request:
+    paths:
+      - '.github/workflows/pytest.yml'
+      - 'pyproject.toml'
+      - 'config.yml.default'
+      - '**.py'
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python 3.14
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.14'
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v7
+    - name: Install BotLi
+      run: |
+        uv sync --dev
+    - name: Run unit tests
+      run: |
+        uv run pytest -m "not integration"
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python 3.14
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.14'
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v7
+    - name: Install BotLi
+      run: |
+        uv sync --dev
+    - name: Download Stockfish dev build
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p /tmp/botli-test/stockfish
+        ASSET_URL=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+          "https://api.github.com/repos/official-stockfish/Stockfish/releases?per_page=10" | \
+          python3 -c '
+        import json, sys
+        for rel in json.load(sys.stdin):
+            for asset in rel.get("assets", []):
+                if asset["name"] == "stockfish-linux-x86-64-universal.tar.gz":
+                    print(asset["browser_download_url"])
+                    sys.exit(0)
+        sys.exit(1)
+        ')
+        curl -fsSL "$ASSET_URL" | tar -xz -C /tmp/botli-test/stockfish
+        ENGINE_BIN=$(find /tmp/botli-test/stockfish -type f -name "stockfish*" | head -n 1)
+        chmod +x "$ENGINE_BIN"
+        echo "BOTLI_TEST_ENGINE=$ENGINE_BIN" >> "$GITHUB_ENV"
+    - name: Download 3-piece tablebases
+      run: |
+        mkdir -p /tmp/botli-test/syzygy /tmp/botli-test/gaviota /tmp/botli-test/chesstb
+        curl -fsSL -o /tmp/botli-test/syzygy/KQvK.rtbw "https://tablebase.lichess.ovh/tables/standard/3-4-5-wdl/KQvK.rtbw"
+        curl -fsSL -o /tmp/botli-test/syzygy/KQvK.rtbz "https://tablebase.lichess.ovh/tables/standard/3-4-5-dtz/KQvK.rtbz"
+        curl -fsSL -o /tmp/botli-test/gaviota/kqk.gtb.cp4 "https://tablebase.lichess.ovh/tables/standard/Gaviota/kqk.gtb.cp4"
+        curl -fsSL -o /tmp/botli-test/chesstb/KQK.lzw "https://chesstb.lichess.ovh/tables/wdl/KQK.lzw"
+        curl -fsSL -o /tmp/botli-test/chesstb/KQK.lzdtz "https://chesstb.lichess.ovh/tables/dtz/KQK.lzdtz"
+        curl -fsSL -o /tmp/botli-test/chesstb/KQK.lzdtm50 "https://chesstb.lichess.ovh/tables/dtm50/KQK.lzdtm50"
+        echo "BOTLI_TEST_SYZYGY_DIR=/tmp/botli-test/syzygy" >> "$GITHUB_ENV"
+        echo "BOTLI_TEST_GAVIOTA_DIR=/tmp/botli-test/gaviota" >> "$GITHUB_ENV"
+        echo "BOTLI_TEST_CHESSTB_DIR=/tmp/botli-test/chesstb" >> "$GITHUB_ENV"
+    - name: Run integration tests
+      run: |
+        uv run pytest -v -m integration

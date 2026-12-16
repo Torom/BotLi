@@ -21,6 +21,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "pytest",
+    "pytest-asyncio",
     "ruff",
     "ty",
 ]
@@ -56,6 +58,9 @@ unfixable = []
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
 
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["SLF001"]
+
 [tool.ruff.lint.pylint]
 max-args = 12
 max-statements = 100
@@ -64,3 +69,11 @@ max-branches = 24
 
 [tool.ty.environment]
 python-version = "3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "integration: tests requiring a real UCI engine or local tablebase files",
+]
