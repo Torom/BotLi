@@ -89,6 +89,12 @@ def get_future_timestamp(seconds: int) -> str:
     return (datetime.now() + timedelta(seconds=seconds)).isoformat(sep=" ", timespec="seconds")
 
 
+def is_repetition(board: chess.Board, move: chess.Move) -> bool:
+    board_copy = board.copy()
+    board_copy.push(move)
+    return board_copy.is_repetition(count=2)
+
+
 def ml_print(prefix: str, suffix: str) -> None:
     if len(prefix) + len(suffix) <= 123:
         print(prefix + suffix)

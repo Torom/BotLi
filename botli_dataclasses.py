@@ -1,5 +1,6 @@
+import itertools
 from asyncio import Task
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -9,6 +10,7 @@ import chess.engine
 from chess.polyglot import MemoryMappedReader
 
 from enums import ChallengeColor, PerfType, Variant
+from formatting import format_time_control
 from utils import PRIORITIES, find_variant, get_estimated_game_duration, parse_time_control
 
 
@@ -326,19 +328,7 @@ class GameInformation:
         if self.initial_time_ms is None or self.increment_ms is None:
             return f"TC: {'Unlimited' if self.days_per_turn is None else self.tc_str}"
 
-        initial_time_min = self.initial_time_ms / 60_000
-        if self.initial_time_ms % 60_000 == 0:
-            initial_time_str = str(self.initial_time_ms // 60_000)
-        elif initial_time_min == 0.25:
-            initial_time_str = "¼"
-        elif initial_time_min == 0.5:
-            initial_time_str = "½"
-        elif initial_time_min == 0.75:
-            initial_time_str = "¾"
-        else:
-            initial_time_str = str(initial_time_min)
-        increment_sec = self.increment_ms // 1000
-        return f"TC: {initial_time_str}+{increment_sec}"
+        return format_time_control(self.initial_time_ms // 1000, self.increment_ms // 1000)
 
     @property
     def rated_str(self) -> str:
@@ -363,6 +353,53 @@ class GameInformation:
     @property
     def opponent_is_human(self) -> bool:
         return self.white_title != "BOT" or self.black_title != "BOT"
+
+    def resolve_config_key(
+        self, keys: Collection[str], board: chess.Board, is_white: bool, *, fallback_to_standard: bool = True
+    ) -> str | None:
+        suffixes: list[str] = []
+        if self.tournament_id is not None:
+            suffixes.append("tournament")
+        suffixes.extend(
+            (
+                "human" if self.opponent_is_human else "bot",
+                "white" if is_white else "black",
+                "rated" if self.rated else "casual",
+            )
+        )
+
+        def check_key(base_name: str) -> str | None:
+            for i in range(len(suffixes), -1, -1):
+                for p in itertools.permutations(suffixes, i):
+                    key = f"{base_name}_{'_'.join(p)}" if p else base_name
+                    if key in keys:
+                        return key
+
+        if board.uci_variant == "chess":
+            if self.variant == Variant.CHESS960:
+                if key := check_key("chess960"):
+                    return key
+
+            else:
+                if key := check_key(self.tc_str):
+                    return key
+
+                if key := check_key(self.speed):
+                    return key
+
+            return check_key("standard")
+
+        for alias in map(str.lower, board.aliases):
+            if key := check_key(alias):
+                return key
+
+        if not fallback_to_standard:
+            return
+
+        if key := check_key("variants"):
+            return key
+
+        return check_key("standard")
 
 
 @dataclass
@@ -422,18 +459,7 @@ class MatchmakingType:
         self.estimated_game_duration = timedelta(seconds=get_estimated_game_duration(self.initial_time, self.increment))
 
     def __str__(self) -> str:
-        initial_time_min = self.initial_time / 60
-        if self.initial_time % 60 == 0:
-            initial_time_str = str(self.initial_time // 60)
-        elif initial_time_min == 0.25:
-            initial_time_str = "¼"
-        elif initial_time_min == 0.5:
-            initial_time_str = "½"
-        elif initial_time_min == 0.75:
-            initial_time_str = "¾"
-        else:
-            initial_time_str = str(initial_time_min)
-        tc_str = f"TC: {initial_time_str}+{self.increment}"
+        tc_str = format_time_control(self.initial_time, self.increment)
         rated_str = "Rated" if self.rated else "Casual"
         variant_str = f"Variant: {self.variant}"
         delimiter = 4 * " "
@@ -459,6 +485,7 @@ class MoveResponse:
     is_draw: bool | None = field(default=None, kw_only=True)
     is_lost: bool | None = field(default=None, kw_only=True)
     trusted_eval: bool = field(default=False, kw_only=True)
+    score: chess.engine.PovScore | None = field(default=None, kw_only=True)
 
 
 @dataclass
