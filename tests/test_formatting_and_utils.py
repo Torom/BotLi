@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import chess
@@ -125,9 +126,16 @@ def test_chatter_get_cpu_handles_none_freq_and_strips_newline(tmp_path: Path) ->
         patch("os.path.exists", return_value=False),
         patch("platform.processor", return_value="x86_64"),
         patch("psutil.cpu_count", side_effect=[4, 8]),
-        patch("psutil.cpu_freq", return_value=None),
+        patch("psutil.cpu_freq", return_value=None, create=True),
     ):
         assert Chatter._get_cpu() == "x86_64 4c/8t"
+
+    with (
+        patch("os.path.exists", return_value=False),
+        patch("platform.processor", return_value="arm"),
+        patch("botli.chatter.psutil", SimpleNamespace(cpu_count=lambda logical=True: 8 if logical else 4)),
+    ):
+        assert Chatter._get_cpu() == "arm 4c/8t"
 
     cpuinfo_path = tmp_path / "cpuinfo"
     cpuinfo_path.write_text("model name\t: Intel(R) Core(TM) i7 CPU\n", encoding="utf-8")

@@ -223,7 +223,8 @@ class Chatter:
         cores = psutil.cpu_count(logical=False)
         threads = psutil.cpu_count(logical=True)
         cpu_prefix = f"{cpu} " if cpu else ""
-        cpu_freq = psutil.cpu_freq()
+        cpu_freq_fn = getattr(psutil, "cpu_freq", None)
+        cpu_freq = cpu_freq_fn() if cpu_freq_fn else None
         if cpu_freq and cpu_freq.max:
             return f"{cpu_prefix}{cores}c/{threads}t @ {cpu_freq.max / 1000:.2f}GHz"
 
