@@ -6,13 +6,14 @@ from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from api import API
-from botli_dataclasses import Challenge, ChallengeRequest, Tournament, TournamentRequest
+from botli_dataclasses import Challenge, ChallengeRequest
 from challenger import Challenger
 from config import Config
 from correspondence_game import CorrespondenceGame
 from enums import DeclineReason
 from game import Game
 from matchmaking import Matchmaking
+from tournament_manager import TournamentManager
 from utils import GAME_COLORS, game_color, get_future_timestamp
 
 
@@ -40,20 +41,14 @@ class GameManager:
         self.correspondence_slot_requests: deque[Future[None]] = deque()
         self.active_correspondence_moves = 0
         self.tasks: dict[Task[None], Game] = {}
-        self.tournament_requests: deque[TournamentRequest] = deque()
-        self.tournament_ids_to_leave: deque[str] = deque()
-        self.unstarted_tournaments: dict[str, Tournament] = {}
-        self.tournaments_to_join: deque[Tournament] = deque()
-        self.tournaments: dict[str, Tournament] = {}
-        self.track_tournaments_task: Task[None] | None = None
+        self.tournaments = TournamentManager(api, config, self.changed_event.set, self._set_next_matchmaking)
 
     def stop(self):
         self.is_running = False
         self.changed_event.set()
 
     async def run(self) -> None:
-        if self.config.tournament.tracked_users or self.config.tournament.tracked_teams:
-            self.track_tournaments_task = asyncio.create_task(self._track_tournaments())
+        self.tournaments.start_tracking()
 
         self.changed_event.set()
         while self.is_running:
@@ -72,14 +67,7 @@ class GameManager:
             while started_game_event := self._get_next_started_game_event():
                 await self._start_game(started_game_event)
 
-            while self.tournament_ids_to_leave:
-                await self._leave_tournament_id(self.tournament_ids_to_leave.popleft())
-
-            while self.tournament_requests:
-                await self._process_tournament_request(self.tournament_requests.popleft())
-
-            while tournament := self._get_next_tournament_to_join():
-                await self._join_tournament(tournament)
+            await self.tournaments.process_pending(lambda: self.is_busy)
 
             while challenge := self._get_next_challenge():
                 await self._accept_challenge(challenge)
@@ -94,15 +82,7 @@ class GameManager:
             self.ready_event.set()
 
         self.ready_event.set()
-        if self.track_tournaments_task:
-            self.track_tournaments_task.cancel()
-
-        for tournament in self.unstarted_tournaments.values():
-            tournament.cancel()
-
-        for tournament in self.tournaments.values():
-            tournament.cancel()
-            await self.api.withdraw_tournament(tournament.id_)
+        await self.tournaments.shutdown()
 
         for game in list(self.tasks.values()):
             if isinstance(game, CorrespondenceGame):
@@ -117,7 +97,7 @@ class GameManager:
 
     @property
     def live_used_slots(self) -> int:
-        return self.live_task_count + len(self.tournaments) + self.reserved_game_spots
+        return self.live_task_count + self.tournaments.active_count + self.reserved_game_spots
 
     @property
     def used_slots(self) -> int:
@@ -189,144 +169,6 @@ class GameManager:
         self.changed_event.set()
         return True
 
-    def request_tournament_joining(self, tournament_id: str, team: str | None, password: str | None) -> None:
-        self.tournament_requests.append(TournamentRequest(tournament_id, team, password))
-        self.changed_event.set()
-
-    def request_tournament_leaving(self, tournament_id: str) -> None:
-        self.tournament_ids_to_leave.append(tournament_id)
-        self.changed_event.set()
-
-    async def _track_tournaments(self) -> None:
-        while self.is_running:
-            tournament_infos: list[dict[str, Any]] = []
-            for user in self.config.tournament.tracked_users:
-                tournament_infos.extend(info for info in await self.api.get_user_tournaments(user))
-
-            for team_id in self.config.tournament.tracked_teams:
-                tournament_infos.extend(info for info in await self.api.get_team_tournaments_created(team_id))
-                tournament_infos.extend(info for info in await self.api.get_team_tournaments_started(team_id))
-
-            tournaments: list[Tournament] = []
-            for tournament_info in tournament_infos:
-                if tournament_info["id"] in self.unstarted_tournaments:
-                    continue
-
-                if tournament_info["id"] in self.tournaments:
-                    continue
-
-                if tournament_info["id"] in {tournament.id_ for tournament in self.tournaments_to_join}:
-                    continue
-
-                if tournament_info["variant"]["key"] not in self.config.tournament.variants:
-                    continue
-
-                if "teamBattle" in tournament_info and (
-                    self.config.tournament.own_team is None
-                    or self.config.tournament.own_team not in tournament_info["teamBattle"]["teams"]
-                ):
-                    continue
-
-                tournaments.append(
-                    Tournament.from_tournament_info(
-                        await self.api.get_tournament_info(tournament_info["id"]), self.config.tournament.waiting_period
-                    )
-                )
-
-            tournaments.sort(key=lambda tournament: tournament.seconds_to_finish, reverse=True)
-            tournaments.sort(key=lambda tournament: tournament.player_count, reverse=True)
-
-            for tournament in tournaments:
-                if not tournament.allowed_to_play:
-                    continue
-
-                if tournament.is_team_battle:
-                    tournament.team = self.config.tournament.own_team
-
-                if tournament.seconds_to_start <= 0.0:
-                    self.tournaments_to_join.append(tournament)
-                    continue
-
-                tournament.start_task = asyncio.create_task(self._tournament_start_task(tournament))
-                self.unstarted_tournaments[tournament.id_] = tournament
-                print(f'Added tournament "{tournament.name}". Waiting for its start time to join.')
-
-            await asyncio.sleep(900)
-
-    async def _process_tournament_request(self, tournament_request: TournamentRequest) -> None:
-        if tournament_request.id_ in self.unstarted_tournaments:
-            return
-
-        if tournament_request.id_ in self.tournaments:
-            return
-
-        if tournament_request.id_ in {tournament.id_ for tournament in self.tournaments_to_join}:
-            return
-
-        tournament_info = await self.api.get_tournament_info(tournament_request.id_)
-        if not tournament_info:
-            print(f'Tournament "{tournament_request.id_}" not found.')
-            return
-
-        tournament = Tournament.from_tournament_info(tournament_info, self.config.tournament.waiting_period)
-        tournament.team = tournament_request.team
-        tournament.password = tournament_request.password
-
-        if not tournament.allowed_to_play:
-            print(f'We don\'t fulfill the requirements for "{tournament.name}".')
-            return
-
-        if tournament.seconds_to_start <= 0.0:
-            self.tournaments_to_join.append(tournament)
-            return
-
-        tournament.start_task = asyncio.create_task(self._tournament_start_task(tournament))
-        self.unstarted_tournaments[tournament.id_] = tournament
-        print(f'Added tournament "{tournament.name}". Waiting for its start time to join.')
-
-    async def _join_tournament(self, tournament: Tournament) -> None:
-        if tournament.seconds_to_finish <= 0.0:
-            print(f'Tournament "{tournament.name}" is already finished.')
-            return
-
-        if await self.api.join_tournament(tournament.id_, tournament.team, tournament.password):
-            tournament.end_task = asyncio.create_task(self._tournament_end_task(tournament))
-            self.tournaments[tournament.id_] = tournament
-            print(f'Joined tournament "{tournament.name}". Awaiting games ...')
-
-    async def _leave_tournament_id(self, tournament_id: str) -> None:
-        if tournament := self.unstarted_tournaments.pop(tournament_id, None):
-            tournament.cancel()
-            print(f'Removed unstarted tournament "{tournament.name}".')
-
-        if tournament := self.tournaments.pop(tournament_id, None):
-            await self.api.withdraw_tournament(tournament_id)
-            tournament.cancel()
-            print(f'Left tournament "{tournament.name}".')
-
-        for tournament in list(self.tournaments_to_join):
-            if tournament.id_ == tournament_id:
-                self.tournaments_to_join.remove(tournament)
-                print(f'Removed unjoined tournament "{tournament.name}".')
-
-        self._set_next_matchmaking(1)
-
-    async def _tournament_start_task(self, tournament: Tournament) -> None:
-        await asyncio.sleep(tournament.seconds_to_start)
-
-        del self.unstarted_tournaments[tournament.id_]
-        self.tournaments_to_join.append(tournament)
-        print(f'Tournament "{tournament.name}" has started.')
-        self.changed_event.set()
-
-    async def _tournament_end_task(self, tournament: Tournament) -> None:
-        await asyncio.sleep(tournament.seconds_to_finish)
-
-        del self.tournaments[tournament.id_]
-        print(f'Tournament "{tournament.name}" has ended.')
-        self._set_next_matchmaking(self.config.matchmaking.delay)
-        self.changed_event.set()
-
     def _set_next_matchmaking(self, delay: int, force: bool = False) -> None:
         self._matchmaking_deferred = False
         if not self.matchmaking_enabled:
@@ -349,10 +191,7 @@ class GameManager:
                 self.matchmaking.on_game_finished(game.was_aborted)
                 self.current_matchmaking_game_id = None
 
-            if game.ejected_tournament in self.tournaments:
-                self.tournaments[game.ejected_tournament].cancel()
-                del self.tournaments[game.ejected_tournament]
-                print(f'Ignoring tournament "{game.ejected_tournament}" after failure to start the game.')
+            self.tournaments.on_ejected(game.ejected_tournament)
 
             if game.info.opponent_is_bot and not game.info.tournament_id:
                 self.is_rate_limited = False
@@ -370,12 +209,8 @@ class GameManager:
         if not is_correspondence and self.reserved_game_spots > 0:
             self.reserved_game_spots -= 1
 
-        if (tournament_id := game_event.get("tournamentId")) and tournament_id not in self.tournaments:
-            tournament_info = await self.api.get_tournament_info(tournament_id)
-            tournament = Tournament.from_tournament_info(tournament_info, self.config.tournament.waiting_period)
-            tournament.end_task = asyncio.create_task(self._tournament_end_task(tournament))
-            self.tournaments[tournament.id_] = tournament
-            print(f'External joined tournament "{tournament.name}" detected.')
+        if tournament_id := game_event.get("tournamentId"):
+            await self.tournaments.register_external(tournament_id)
 
         color = self._get_next_game_color()
         token = game_color.set(color)
@@ -484,15 +319,6 @@ class GameManager:
                 return event
 
         print("Max number of concurrent games exceeded. Ignoring already started game for now.")
-
-    def _get_next_tournament_to_join(self) -> Tournament | None:
-        if not self.tournaments_to_join:
-            return
-
-        if self.is_busy:
-            return
-
-        return self.tournaments_to_join.popleft()
 
     async def _create_challenge(self, challenge_request: ChallengeRequest) -> None:
         print(f"Challenging {challenge_request.opponent_username} ...")

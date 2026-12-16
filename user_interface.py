@@ -254,11 +254,7 @@ class UserInterface:
 
     def _leave(self, command: list[str]) -> None:
         if len(command) == 1:
-            tournament_ids = (
-                set(self.game_manager.unstarted_tournaments.keys())
-                | set(self.game_manager.tournaments.keys())
-                | {t.id_ for t in self.game_manager.tournaments_to_join}
-            )
+            tournament_ids = self.game_manager.tournaments.all_ids
 
             if not tournament_ids:
                 print("You're not currently in any tournaments.")
@@ -269,14 +265,14 @@ class UserInterface:
                 return
 
             (tournament_id,) = tournament_ids
-            self.game_manager.request_tournament_leaving(tournament_id)
+            self.game_manager.tournaments.request_leaving(tournament_id)
             return
 
         if len(command) > 2:
             print(COMMANDS["leave"])
             return
 
-        self.game_manager.request_tournament_leaving(command[1])
+        self.game_manager.tournaments.request_leaving(command[1])
 
     def _matchmaking(self) -> None:
         print("Starting matchmaking ...")
@@ -340,7 +336,7 @@ class UserInterface:
         tournament_team = command[2] if len(command) > 2 else None
         tournament_password = command[3] if len(command) > 3 else None
 
-        self.game_manager.request_tournament_joining(tournament_id, tournament_team, tournament_password)
+        self.game_manager.tournaments.request_joining(tournament_id, tournament_team, tournament_password)
 
     def _whitelist(self, command: list[str]) -> None:
         if len(command) != 2:

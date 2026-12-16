@@ -37,8 +37,7 @@ class ChallengeValidator:
 
         if (
             speed != "correspondence"
-            and len(self.game_manager.tournaments) + len(self.game_manager.tournaments_to_join)
-            >= self.config.challenge.concurrency
+            and self.game_manager.tournaments.reserved_slots >= self.config.challenge.concurrency
         ):
             print("Concurrency exhausted due to tournaments.")
             return DeclineReason.LATER
