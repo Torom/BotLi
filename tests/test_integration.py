@@ -9,10 +9,11 @@ import pytest
 
 from botli.botli_dataclasses import GameInformation
 from botli.config import Config
-from botli.configs import EngineConfig, LimitConfig, SyzygyConfig, TablebaseConfig
+from botli.configs import BooksConfig, EngineConfig, LimitConfig, OpeningBooksConfig, SyzygyConfig, TablebaseConfig
 from botli.engine import Engine
 from botli.enums import TablebaseType
 from botli.lichess_game import LichessGame
+from botli.opening_book import OpeningBook
 from botli.tablebases import Tablebases
 
 pytestmark = pytest.mark.integration
@@ -20,14 +21,14 @@ pytestmark = pytest.mark.integration
 ENDGAME_FEN = "4k3/8/8/8/8/8/1Q6/4K3 w - - 0 1"
 
 
-def _get_engine_path() -> Path:
-    raw = os.environ.get("BOTLI_TEST_ENGINE")
+def _get_env_file(env_var: str) -> Path:
+    raw = os.environ.get(env_var)
     if not raw:
-        pytest.skip("BOTLI_TEST_ENGINE is not set")
+        pytest.skip(f"{env_var} is not set")
 
     path = Path(raw)
     if not path.is_file():
-        pytest.skip(f"BOTLI_TEST_ENGINE does not exist: {path}")
+        pytest.skip(f"{env_var} does not exist: {path}")
 
     return path
 
@@ -59,7 +60,7 @@ def _make_engine_config(engine_path: Path) -> EngineConfig:
 
 
 async def test_real_engine_lifecycle() -> None:
-    engine_path = _get_engine_path()
+    engine_path = _get_env_file("BOTLI_TEST_ENGINE")
     engine_config = _make_engine_config(engine_path)
 
     await Engine.test(engine_config)
@@ -84,7 +85,7 @@ async def test_real_engine_lifecycle() -> None:
 async def test_real_engine_with_lichess_game(
     make_config: Callable[..., Config], make_game_info: Callable[..., GameInformation]
 ) -> None:
-    engine_path = _get_engine_path()
+    engine_path = _get_env_file("BOTLI_TEST_ENGINE")
     cfg = make_config()
     cfg.engines["standard"] = _make_engine_config(engine_path)
 
@@ -164,3 +165,31 @@ async def test_real_gaviota_tablebase(make_config: Callable[..., Config]) -> Non
         assert res.is_lost is False
     finally:
         tbs.close()
+
+
+async def test_real_opening_book(
+    make_config: Callable[..., Config], make_game_info: Callable[..., GameInformation]
+) -> None:
+    book_path = _get_env_file("BOTLI_TEST_BOOK")
+    cfg = make_config()
+    cfg.opening_books = OpeningBooksConfig(
+        enabled=True,
+        priority=400,
+        read_learn=False,
+        books={"standard": BooksConfig(selection="best_move", names={"TestBook": str(book_path)})},
+    )
+
+    board = chess.Board()
+    book = OpeningBook(cfg, make_game_info(), board, is_white=True)
+    try:
+        res = await book.make_move(board)
+        assert res is not None
+        assert res.move in board.legal_moves
+        assert "Book:" in res.public_message
+        assert "%" in res.private_message
+        assert book.move_count == 1
+
+        book.settings.max_moves = 1
+        assert await book.make_move(board) is None
+    finally:
+        book.close()

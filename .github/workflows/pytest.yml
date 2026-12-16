@@ -80,6 +80,10 @@ jobs:
         echo "BOTLI_TEST_SYZYGY_DIR=/tmp/botli-test/syzygy" >> "$GITHUB_ENV"
         echo "BOTLI_TEST_GAVIOTA_DIR=/tmp/botli-test/gaviota" >> "$GITHUB_ENV"
         echo "BOTLI_TEST_CHESSTB_DIR=/tmp/botli-test/chesstb" >> "$GITHUB_ENV"
+    - name: Download Polyglot opening book
+      run: |
+        curl -fsSL -o /tmp/botli-test/gm2001.bin "https://raw.githubusercontent.com/gmcheems-org/free-opening-books/main/books/bin/gm2001.bin"
+        echo "BOTLI_TEST_BOOK=/tmp/botli-test/gm2001.bin" >> "$GITHUB_ENV"
     - name: Run integration tests
       run: |
         uv run pytest -v -m integration
