@@ -91,7 +91,7 @@ class API:
     @basic_retry
     async def claim_draw(self, game_id: str) -> bool:
         try:
-            async with self.lichess_session.post(f"https://lichess.org/api/bot/game/{game_id}/claim-draw") as response:
+            async with self.lichess_session.post(f"/api/bot/game/{game_id}/claim-draw") as response:
                 response.raise_for_status()
                 return True
         except aiohttp.ClientResponseError as e:
@@ -109,7 +109,7 @@ class API:
             return False
 
     async def create_challenge(
-        self, challenge_request: ChallengeRequest, queue: asyncio.Queue[ApiChallengeResponse]
+        self, challenge_request: ChallengeRequest, queue: asyncio.Queue[ApiChallengeResponse | None]
     ) -> None:
         data: dict[str, Any] = {
             "rated": "true" if challenge_request.rated else "false",
@@ -171,6 +171,8 @@ class API:
             queue.put_nowait(ApiChallengeResponse(error=str(e)))
         except TimeoutError:
             queue.put_nowait(ApiChallengeResponse(has_timed_out=True))
+        finally:
+            queue.put_nowait(None)
 
     @basic_retry
     async def decline_challenge(self, challenge_id: str, reason: DeclineReason) -> bool:
@@ -202,7 +204,6 @@ class API:
                 raise RuntimeError(f"Account error: {json_response['error']}")
             return json_response
 
-    @json_retry
     async def get_atomicdb_eval(self, fen: str, timeout: int) -> dict[str, Any] | None:
         try:
             async with self.external_session.get(
@@ -339,8 +340,9 @@ class API:
     @json_retry
     async def get_token_scopes(self, token: str) -> str:
         async with self.lichess_session.post("/api/token/test", data=token) as response:
+            response.raise_for_status()
             json_response = await response.json()
-            return json_response[token]["scopes"]
+            return (json_response.get(token) or {}).get("scopes", "")
 
     @json_retry
     async def get_tournament_info(self, tournament_id: str) -> dict[str, Any]:
@@ -352,8 +354,9 @@ class API:
     @json_retry
     async def get_user_status(self, username: str) -> dict[str, Any]:
         async with self.lichess_session.get("/api/users/status", params={"ids": username}) as response:
+            response.raise_for_status()
             json_response = await response.json()
-            return json_response[0]
+            return json_response[0] if json_response else {}
 
     @json_retry
     async def handle_takeback(self, game_id: str, accept: bool) -> bool:

@@ -406,7 +406,7 @@ class Config:
             ("timeout", int, '"timeout" must be an integer.'),
         ]
 
-        Config._validate_config_section(atomicdb_section, "online_moves.chessdb", atomicdb_sections)
+        Config._validate_config_section(atomicdb_section, "online_moves.atomicdb", atomicdb_sections)
 
         return AtomicDBConfig(
             atomicdb_section["enabled"],
@@ -594,9 +594,9 @@ class Config:
     def _get_tournament_config(tournament_section: dict[str, Any]) -> TournamentConfig:
         tournament_sections: list[tuple[str, type | UnionType, str]] = [
             ("waiting_period", int, '"waiting_period" must be an integer.'),
-            ("tracked_users", list | None, '"tracked_users" must be a list of game modes.'),
-            ("tracked_teams", list | None, '"tracked_teams" must be a list of game modes.'),
-            ("variants", list | None, '"modes" must be a list of game modes.'),
+            ("tracked_users", list | None, '"tracked_users" must be a list of usernames.'),
+            ("tracked_teams", list | None, '"tracked_teams" must be a list of team IDs.'),
+            ("variants", list | None, '"variants" must be a list of variants.'),
         ]
 
         Config._validate_config_section(tournament_section, "tournament", tournament_sections)
@@ -625,7 +625,7 @@ class Config:
 
                 if messages_section[subsection[0]].strip() == "!printeval":
                     print(f'Ignoring message "{subsection[0]}": "!printeval" is not allowed in messages.')
-                    del messages_section[messages_section[subsection[0]]]
+                    del messages_section[subsection[0]]
 
         return MessagesConfig(
             messages_section.get("greeting"),

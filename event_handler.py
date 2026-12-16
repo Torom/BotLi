@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 from typing import Any
 
 from api import API
@@ -19,44 +20,49 @@ class EventHandler:
     async def run(self) -> None:
         event_queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._task = asyncio.create_task(self.api.get_event_stream(event_queue))
-        while event := await event_queue.get():
-            match event["type"]:
-                case "challenge":
-                    if event["challenge"]["challenger"]["name"] == self.username:
-                        continue
+        try:
+            while event := await event_queue.get():
+                match event["type"]:
+                    case "challenge":
+                        if event["challenge"]["challenger"]["name"] == self.username:
+                            continue
 
-                    self.last_challenge_event = event["challenge"]
-                    self._print_challenge_event(event["challenge"])
+                        self.last_challenge_event = event["challenge"]
+                        self._print_challenge_event(event["challenge"])
 
-                    if decline_reason := self.challenge_validator.get_decline_reason(event["challenge"]):
+                        if decline_reason := self.challenge_validator.get_decline_reason(event["challenge"]):
+                            print(123 * "‾")
+                            await self.api.decline_challenge(event["challenge"]["id"], decline_reason)
+                            continue
+
+                        self.game_manager.add_challenge(Challenge.from_challenge_event(event["challenge"]))
+                        print("Challenge added to queue.")
                         print(123 * "‾")
-                        await self.api.decline_challenge(event["challenge"]["id"], decline_reason)
+                    case "gameStart":
+                        self.game_manager.on_game_started(event["game"])
+                    case "gameFinish":
                         continue
+                    case "challengeDeclined":
+                        opponent_name = event["challenge"]["destUser"]["name"]
 
-                    self.game_manager.add_challenge(Challenge.from_challenge_event(event["challenge"]))
-                    print("Challenge added to queue.")
-                    print(123 * "‾")
-                case "gameStart":
-                    self.game_manager.on_game_started(event["game"])
-                case "gameFinish":
-                    continue
-                case "challengeDeclined":
-                    opponent_name = event["challenge"]["destUser"]["name"]
+                        if opponent_name == self.username:
+                            continue
 
-                    if opponent_name == self.username:
-                        continue
+                        print(f"{opponent_name} declined challenge: {event['challenge']['declineReason']}")
+                    case "challengeCanceled":
+                        if event["challenge"]["challenger"]["name"] == self.username:
+                            continue
 
-                    print(f"{opponent_name} declined challenge: {event['challenge']['declineReason']}")
-                case "challengeCanceled":
-                    if event["challenge"]["challenger"]["name"] == self.username:
-                        continue
-
-                    self.game_manager.remove_challenge(Challenge.from_challenge_event(event["challenge"]))
-                    self._print_challenge_event(event["challenge"])
-                    print("Challenge has been canceled.")
-                    print(123 * "‾")
-                case _:
-                    print(event)
+                        self.game_manager.remove_challenge(Challenge.from_challenge_event(event["challenge"]))
+                        self._print_challenge_event(event["challenge"])
+                        print("Challenge has been canceled.")
+                        print(123 * "‾")
+                    case _:
+                        print(event)
+        finally:
+            self._task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._task
 
     @staticmethod
     def _print_challenge_event(challenge_event: dict[str, Any]) -> None:

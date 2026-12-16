@@ -209,7 +209,7 @@ class Chatter:
             with open("/proc/cpuinfo", encoding="utf-8") as cpuinfo:
                 while line := cpuinfo.readline():
                     if line.startswith("model name"):
-                        cpu = line.split(": ")[1]
+                        cpu = line.split(": ")[1].strip()
                         cpu = cpu.replace("(R)", "")
                         cpu = cpu.replace("(TM)", "")
 
@@ -222,9 +222,12 @@ class Chatter:
 
         cores = psutil.cpu_count(logical=False)
         threads = psutil.cpu_count(logical=True)
-        cpu_freq = psutil.cpu_freq().max / 1000
+        cpu_prefix = f"{cpu} " if cpu else ""
+        cpu_freq = psutil.cpu_freq()
+        if cpu_freq and cpu_freq.max:
+            return f"{cpu_prefix}{cores}c/{threads}t @ {cpu_freq.max / 1000:.2f}GHz"
 
-        return f"{cpu} {cores}c/{threads}t @ {cpu_freq:.2f}GHz"
+        return f"{cpu_prefix}{cores}c/{threads}t"
 
     @staticmethod
     def _get_ram() -> str:

@@ -207,7 +207,7 @@ class MatchmakingTypeConfig:
 class MatchmakingConfig:
     delay: int
     timeout: int
-    selection: Literal["weighted_random", "sequential"]
+    selection: Literal["weighted_random", "sequential", "cyclic"]
     types: dict[str, MatchmakingTypeConfig]
 
 

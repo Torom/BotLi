@@ -12,7 +12,7 @@ class Challenger:
     async def create(self, challenge_request: ChallengeRequest) -> ChallengeResponse:
         challenge_id = None
 
-        challenge_queue: asyncio.Queue[ApiChallengeResponse] = asyncio.Queue()
+        challenge_queue: asyncio.Queue[ApiChallengeResponse | None] = asyncio.Queue()
         task = asyncio.create_task(self.api.create_challenge(challenge_request, challenge_queue))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)

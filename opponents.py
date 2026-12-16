@@ -110,33 +110,30 @@ class Opponents:
         if not os.path.isfile(matchmaking_file):
             return defaultdict(lambda: defaultdict(MatchmakingData))
 
-        with open(matchmaking_file, encoding="utf-8") as file:
-            try:
+        try:
+            with open(matchmaking_file, encoding="utf-8") as file:
                 dict_ = json.load(file)
-                if isinstance(dict_, list):
-                    return self._update_format(dict_)
+        except json.JSONDecodeError as e:
+            print(f'Error while processing the file "{matchmaking_file}": {e}')
+            return defaultdict(lambda: defaultdict(MatchmakingData))
 
-            except json.JSONDecodeError as e:
-                print(f'Error while processing the file "{matchmaking_file}": {e}')
-                return defaultdict(lambda: defaultdict(MatchmakingData))
+        except PermissionError:
+            print("Loading the matchmaking file failed due to missing read permissions.")
+            return defaultdict(lambda: defaultdict(MatchmakingData))
 
-            except PermissionError:
-                print("Loading the matchmaking file failed due to missing read permissions.")
-                return defaultdict(lambda: defaultdict(MatchmakingData))
-
-            return defaultdict(
-                lambda: defaultdict(MatchmakingData),
-                {
-                    username: defaultdict(
-                        MatchmakingData,
-                        {
-                            PerfType(perf_type): MatchmakingData.from_dict(matchmaking_dict)
-                            for perf_type, matchmaking_dict in perf_types.items()
-                        },
-                    )
-                    for username, perf_types in dict_.items()
-                },
-            )
+        return defaultdict(
+            lambda: defaultdict(MatchmakingData),
+            {
+                username: defaultdict(
+                    MatchmakingData,
+                    {
+                        PerfType(perf_type): MatchmakingData.from_dict(matchmaking_dict)
+                        for perf_type, matchmaking_dict in perf_types.items()
+                    },
+                )
+                for username, perf_types in dict_.items()
+            },
+        )
 
     def _min_opponent_dict(self) -> dict[str, dict[PerfType, dict[str, Any]]]:
         return {
@@ -156,30 +153,13 @@ class Opponents:
         if not min_opponent_dict:
             return
 
+        tmp_file = f"{matchmaking_file}.tmp"
         try:
-            with open(matchmaking_file, "w", encoding="utf-8") as json_output:
+            with open(tmp_file, "w", encoding="utf-8") as json_output:
                 json.dump(min_opponent_dict, json_output)
+            os.replace(tmp_file, matchmaking_file)
         except PermissionError:
             print("Saving the matchmaking file failed due to missing write permissions.")
-
-    @staticmethod
-    def _update_format(list_format: list[dict[str, Any]]) -> defaultdict[str, defaultdict[PerfType, MatchmakingData]]:
-        dict_format: defaultdict[str, defaultdict[PerfType, MatchmakingData]] = defaultdict(
-            lambda: defaultdict(MatchmakingData)
-        )
-        for old_dict in list_format:
-            username = old_dict.pop("username")
-
-            perf_types: defaultdict[PerfType, MatchmakingData] = defaultdict(MatchmakingData)
-            for perf_type, value in old_dict.items():
-                release_time = (
-                    datetime.fromisoformat(value["release_time"]) if "release_time" in value else datetime.now()
-                )
-                multiplier = value.get("multiplier", 1)
-                color = ChallengeColor(value["color"]) if "color" in value else ChallengeColor.WHITE
-
-                perf_types[PerfType(perf_type)] = MatchmakingData(release_time, multiplier, color)
-
-            dict_format[username] = perf_types
-
-        return dict_format
+        finally:
+            if os.path.exists(tmp_file):
+                os.remove(tmp_file)

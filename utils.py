@@ -94,14 +94,15 @@ def ml_print(prefix: str, suffix: str) -> None:
         print(prefix + suffix)
         return
 
-    width = 123 - len(prefix)
+    width = max(123 - len(prefix), 1)
     indentation = " " * len(prefix)
     lines = textwrap.wrap(suffix, width=width, break_long_words=False, break_on_hyphens=False)
-    print(prefix + lines[0])
+    if not lines:
+        print(prefix)
+        return
 
-    remaining_text = " ".join(lines[1:])
-    subsequent_lines = textwrap.wrap(remaining_text, width=width, break_long_words=False, break_on_hyphens=False)
-    for line in subsequent_lines:
+    print(prefix + lines[0])
+    for line in lines[1:]:
         print(indentation + line)
 
 

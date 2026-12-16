@@ -3,6 +3,7 @@ import asyncio
 import logging
 import signal
 import sys
+from contextlib import suppress
 from enum import StrEnum
 from typing import TypeVar
 
@@ -63,8 +64,13 @@ class UserInterface:
             self.event_handler = EventHandler(self.api, self.config, username, self.game_manager)
             self.game_manager_task: asyncio.Task[None] | None = None
             self.event_handler_task: asyncio.Task[None] | None = None
+            self.prompt_session: PromptSession[str] | None = None
+            self._is_quitting = False
 
-            signal.signal(signal.SIGTERM, self.signal_handler)
+            try:
+                asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, self.signal_handler)
+            except NotImplementedError:
+                signal.signal(signal.SIGTERM, self.signal_handler)
 
             for game in await self.api.get_ongoing_games():
                 game["id"] = game["gameId"]
@@ -82,19 +88,22 @@ class UserInterface:
                 await self.game_manager_task
                 return
 
-            prompt_session = PromptSession(
+            self.prompt_session = PromptSession(
                 message="> ",
                 completer=NestedCompleter.from_nested_dict(dict.fromkeys(COMMANDS.keys())),
                 auto_suggest=AutoSuggestFromHistory(),
                 complete_style=CompleteStyle.READLINE_LIKE,
             )
             for key in COMMANDS:
-                prompt_session.history.store_string(key)
-            while True:
-                with patch_stdout(raw=True):
-                    command = await prompt_session.prompt_async()
-                    if command:
-                        await self._handle_command(command)
+                self.prompt_session.history.store_string(key)
+            try:
+                while True:
+                    with patch_stdout(raw=True):
+                        command = await self.prompt_session.prompt_async()
+                        if command:
+                            await self._handle_command(command)
+            except (EOFError, KeyboardInterrupt):
+                await self._quit()
 
     async def _handle_bot_status(self, title: str | None, allow_upgrade: bool) -> None:
         if "bot:play" not in await self.api.get_token_scopes(self.config.token):
@@ -274,10 +283,16 @@ class UserInterface:
         self.game_manager.start_matchmaking()
 
     async def _quit(self) -> None:
+        if self._is_quitting:
+            return
+
+        self._is_quitting = True
         self.game_manager.stop()
         print("Terminating program ...")
         if self.event_handler_task:
             self.event_handler_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self.event_handler_task
         if self.game_manager_task:
             await self.game_manager_task
 
@@ -350,7 +365,10 @@ class UserInterface:
         raise ValueError(f"{name} is not a valid {enum_type}")
 
     def signal_handler(self, *_) -> None:
-        self._quit_task = asyncio.create_task(self._quit())
+        if self.prompt_session and self.prompt_session.app.is_running:
+            self.prompt_session.app.exit(exception=EOFError())
+        else:
+            self._quit_task = asyncio.create_task(self._quit())
 
 
 if __name__ == "__main__":
