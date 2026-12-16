@@ -8,9 +8,9 @@ import aiohttp
 from multidict import MultiDict
 from tenacity import before_sleep_log, retry, retry_if_exception_type, wait_fixed
 
-from botli_dataclasses import ApiChallengeResponse, ChallengeRequest
-from config import Config
-from enums import DeclineReason, Variant
+from botli.botli_dataclasses import ApiChallengeResponse, ChallengeRequest
+from botli.config import Config
+from botli.enums import DeclineReason, Variant
 
 logger = logging.getLogger(__name__)
 basic_retry = retry(

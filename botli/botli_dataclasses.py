@@ -9,9 +9,9 @@ import chess
 import chess.engine
 from chess.polyglot import MemoryMappedReader
 
-from enums import ChallengeColor, PerfType, Variant
-from formatting import format_time_control
-from utils import PRIORITIES, find_variant, get_estimated_game_duration, parse_time_control
+from botli.enums import ChallengeColor, PerfType, Variant
+from botli.formatting import format_time_control
+from botli.utils import PRIORITIES, find_variant, get_estimated_game_duration, parse_time_control
 
 
 @dataclass(kw_only=True)

@@ -96,8 +96,9 @@ In this mode the bot is controlled by commands entered into the console.
 To start the bot, type:
 
 ```bash
-uv run user_interface.py
+uv run botli
 ```
+If installed via `pip`, you can also start it directly with `botli` or `python3 -m botli`.
 The bot automatically accepts challenges. Which challenges are accepted is defined in the config in the section `challenge`.
 
 To see all commands, type:
@@ -152,7 +153,7 @@ This mode is used automatically when BotLi is used without an interactive termin
 
 Note that commands consisting of several words are delimited by `"`. Any number of commands can be passed this way:
 ```bash
-uv run user_interface.py matchmaking "tournament TOURNAMENT_ID" "create COUNT USERNAME"
+uv run botli matchmaking "tournament TOURNAMENT_ID" "create COUNT USERNAME"
 ```
 
 ### Matchmaking
@@ -160,7 +161,7 @@ uv run user_interface.py matchmaking "tournament TOURNAMENT_ID" "create COUNT US
 To let the bot challenge other bots in non interactive mode, start it like this:
 
 ```bash
-uv run user_interface.py matchmaking
+uv run botli matchmaking
 ```
 
 **CAUTION**: Lichess will rate limit you if you let matchmaking run too long without adjusting the delay accordingly.
@@ -169,12 +170,12 @@ uv run user_interface.py matchmaking
 
 To join a tournament in non interactive mode, start it like this:
 ```bash
-uv run user_interface.py "tournament TOURNAMENT_ID TEAM_ID PASSWORD"
+uv run botli "tournament TOURNAMENT_ID TEAM_ID PASSWORD"
 ```
 
 You can also join multiple tournaments this way:
 ```bash
-uv run user_interface.py "tournament TOURNAMENT_ID TEAM_ID PASSWORD" "tournament TOURNAMENT2_ID TEAM2_ID PASSWORD2"
+uv run botli "tournament TOURNAMENT_ID TEAM_ID PASSWORD" "tournament TOURNAMENT2_ID TEAM2_ID PASSWORD2"
 ```
 
 ## Upgrade to Bot account
@@ -185,7 +186,7 @@ In non interactive mode the `--upgrade` flag must be set at start.
 
 
 ```bash
-uv run user_interface.py --upgrade
+uv run botli --upgrade
 ```
 
 The account **cannot have played any game** before becoming a Bot account. The upgrade is **irreversible**. The account will only be able to play as a Bot.
@@ -202,7 +203,7 @@ Wants=network-online.target
 
 [Service]
 Environment="PYTHONUNBUFFERED=1"
-ExecStart=/home/ubuntu/.local/bin/uv run user_interface.py
+ExecStart=/home/ubuntu/.local/bin/uv run botli
 WorkingDirectory=/home/ubuntu/BotLi
 User=ubuntu
 Group=ubuntu

@@ -4,10 +4,10 @@ import struct
 import chess
 import chess.polyglot
 
-from botli_dataclasses import BookSettings, GameInformation, MoveResponse
-from config import Config
-from formatting import format_book_info, format_move
-from utils import is_repetition
+from botli.botli_dataclasses import BookSettings, GameInformation, MoveResponse
+from botli.config import Config
+from botli.formatting import format_book_info, format_move
+from botli.utils import is_repetition
 
 
 class OpeningBook:

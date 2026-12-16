@@ -4,12 +4,12 @@ from collections import defaultdict
 
 import psutil
 
-from api import API
-from botli_dataclasses import ChatMessage, GameInformation
-from config import Config
-from enums import Variant
-from lichess_game import LichessGame
-from utils import ml_print
+from botli.api import API
+from botli.botli_dataclasses import ChatMessage, GameInformation
+from botli.config import Config
+from botli.enums import Variant
+from botli.lichess_game import LichessGame
+from botli.utils import ml_print
 
 COMMANDS = {
     "challenge": "Shows time controls and game modes the bot accepts in challenges.",

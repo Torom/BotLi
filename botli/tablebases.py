@@ -7,12 +7,12 @@ import chess.chesstb
 import chess.gaviota
 import chess.syzygy
 
-from api import API
-from botli_dataclasses import MoveResponse, TablebaseResult
-from config import Config
-from configs import SyzygyConfig
-from enums import TablebaseType
-from formatting import format_egtb_info, format_move
+from botli.api import API
+from botli.botli_dataclasses import MoveResponse, TablebaseResult
+from botli.config import Config
+from botli.configs import SyzygyConfig
+from botli.enums import TablebaseType
+from botli.formatting import format_egtb_info, format_move
 
 
 class Tablebases:

@@ -9,7 +9,7 @@ import chess
 import chess.variant
 from rich.console import Console
 
-from enums import Variant
+from botli.enums import Variant
 
 GAME_COLORS = (None, "cyan", "green", "yellow", "magenta", "blue", "bright_red")
 

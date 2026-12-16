@@ -6,13 +6,13 @@ from typing import Any
 import chess
 import chess.engine
 
-from api import API
-from botli_dataclasses import GameInformation, MoveResponse
-from config import Config
-from configs import AtomicDBConfig, ChessDBConfig, LichessCloudConfig, OpeningExplorerConfig
-from enums import Variant
-from formatting import format_move, format_score
-from utils import is_repetition
+from botli.api import API
+from botli.botli_dataclasses import GameInformation, MoveResponse
+from botli.config import Config
+from botli.configs import AtomicDBConfig, ChessDBConfig, LichessCloudConfig, OpeningExplorerConfig
+from botli.enums import Variant
+from botli.formatting import format_move, format_score
+from botli.utils import is_repetition
 
 
 class OnlineMoves:

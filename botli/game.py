@@ -5,12 +5,12 @@ from typing import Any
 
 from chess.engine import EngineTerminatedError
 
-from api import API
-from botli_dataclasses import GameInformation, LichessMove
-from chatter import Chatter
-from config import Config
-from lichess_game import LichessGame
-from utils import game_color
+from botli.api import API
+from botli.botli_dataclasses import GameInformation, LichessMove
+from botli.chatter import Chatter
+from botli.config import Config
+from botli.lichess_game import LichessGame
+from botli.utils import game_color
 
 
 class Game:

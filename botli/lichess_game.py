@@ -6,16 +6,16 @@ import chess
 import chess.engine
 from chess.variant import find_variant
 
-from api import API
-from botli_dataclasses import GameInformation, LichessMove, MoveResponse, MoveSource
-from config import Config
-from configs import EngineConfig, OfferDrawConfig, ResignConfig, SyzygyConfig
-from engine import Engine
-from enums import Variant
-from formatting import format_engine_info, format_move
-from online_moves import OnlineMoves
-from opening_book import OpeningBook
-from tablebases import Tablebases
+from botli.api import API
+from botli.botli_dataclasses import GameInformation, LichessMove, MoveResponse, MoveSource
+from botli.config import Config
+from botli.configs import EngineConfig, OfferDrawConfig, ResignConfig, SyzygyConfig
+from botli.engine import Engine
+from botli.enums import Variant
+from botli.formatting import format_engine_info, format_move
+from botli.online_moves import OnlineMoves
+from botli.opening_book import OpeningBook
+from botli.tablebases import Tablebases
 
 
 class LichessGame:

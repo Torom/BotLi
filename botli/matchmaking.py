@@ -1,13 +1,13 @@
 import random
 from datetime import datetime, timedelta
 
-from api import API
-from botli_dataclasses import Bot, ChallengeRequest, ChallengeResponse, MatchmakingType
-from challenger import Challenger
-from config import Config
-from enums import BusyReason, PerfType, Variant
-from exceptions import NoOpponentError
-from opponents import Opponents
+from botli.api import API
+from botli.botli_dataclasses import Bot, ChallengeRequest, ChallengeResponse, MatchmakingType
+from botli.challenger import Challenger
+from botli.config import Config
+from botli.enums import BusyReason, PerfType, Variant
+from botli.exceptions import NoOpponentError
+from botli.opponents import Opponents
 
 
 class Matchmaking:

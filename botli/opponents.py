@@ -4,9 +4,9 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from botli_dataclasses import Bot, MatchmakingData, MatchmakingType
-from enums import ChallengeColor, PerfType
-from exceptions import NoOpponentError
+from botli.botli_dataclasses import Bot, MatchmakingData, MatchmakingType
+from botli.enums import ChallengeColor, PerfType
+from botli.exceptions import NoOpponentError
 
 
 class Opponents:

@@ -1,10 +1,10 @@
 from typing import Any
 
-from config import Config
-from configs import ChallengeOpponentConfig
-from enums import DeclineReason
-from game_manager import GameManager
-from utils import get_estimated_game_duration, parse_time_control
+from botli.config import Config
+from botli.configs import ChallengeOpponentConfig
+from botli.enums import DeclineReason
+from botli.game_manager import GameManager
+from botli.utils import get_estimated_game_duration, parse_time_control
 
 
 class ChallengeValidator:

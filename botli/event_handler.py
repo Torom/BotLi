@@ -2,11 +2,11 @@ import asyncio
 from contextlib import suppress
 from typing import Any
 
-from api import API
-from botli_dataclasses import Challenge
-from challenge_validator import ChallengeValidator
-from config import Config
-from game_manager import GameManager
+from botli.api import API
+from botli.botli_dataclasses import Challenge
+from botli.challenge_validator import ChallengeValidator
+from botli.config import Config
+from botli.game_manager import GameManager
 
 
 class EventHandler:

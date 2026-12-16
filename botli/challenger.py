@@ -1,7 +1,7 @@
 import asyncio
 
-from api import API
-from botli_dataclasses import ApiChallengeResponse, ChallengeRequest, ChallengeResponse
+from botli.api import API
+from botli.botli_dataclasses import ApiChallengeResponse, ChallengeRequest, ChallengeResponse
 
 
 class Challenger:

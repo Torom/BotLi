@@ -5,9 +5,9 @@ from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
 
-from api import API
-from botli_dataclasses import Tournament, TournamentRequest
-from config import Config
+from botli.api import API
+from botli.botli_dataclasses import Tournament, TournamentRequest
+from botli.config import Config
 
 
 class TournamentManager:

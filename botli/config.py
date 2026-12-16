@@ -6,7 +6,7 @@ from typing import Annotated, Any
 import yaml
 from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
-from configs import (
+from botli.configs import (
     ChallengeConfig,
     CorrespondenceConfig,
     EngineConfig,

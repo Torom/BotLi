@@ -3,12 +3,12 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
 
-from api import API
-from botli_dataclasses import GameInformation
-from chatter import Chatter
-from config import Config
-from game import Game
-from lichess_game import LichessGame
+from botli.api import API
+from botli.botli_dataclasses import GameInformation
+from botli.chatter import Chatter
+from botli.config import Config
+from botli.game import Game
+from botli.lichess_game import LichessGame
 
 
 class CorrespondenceGame(Game):

@@ -25,10 +25,17 @@ dev = [
     "ty",
 ]
 
+[project.scripts]
+botli = "botli.user_interface:main"
+
 [project.urls]
 Homepage = "https://github.com/Torom/BotLi"
 Issues = "https://github.com/Torom/BotLi/issues"
 Discord = "https://discord.gg/6aS945KMFD"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [tool.uv]
 default-groups = []

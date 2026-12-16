@@ -5,16 +5,16 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from typing import Any
 
-from api import API
-from botli_dataclasses import Challenge, ChallengeRequest
-from challenger import Challenger
-from config import Config
-from correspondence_game import CorrespondenceGame
-from enums import DeclineReason
-from game import Game
-from matchmaking import Matchmaking
-from tournament_manager import TournamentManager
-from utils import GAME_COLORS, game_color, get_future_timestamp
+from botli.api import API
+from botli.botli_dataclasses import Challenge, ChallengeRequest
+from botli.challenger import Challenger
+from botli.config import Config
+from botli.correspondence_game import CorrespondenceGame
+from botli.enums import DeclineReason
+from botli.game import Game
+from botli.matchmaking import Matchmaking
+from botli.tournament_manager import TournamentManager
+from botli.utils import GAME_COLORS, game_color, get_future_timestamp
 
 
 class GameManager:

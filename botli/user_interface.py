@@ -13,15 +13,15 @@ from prompt_toolkit.completion import NestedCompleter
 from prompt_toolkit.patch_stdout import patch_stdout
 from prompt_toolkit.shortcuts import CompleteStyle
 
-from api import API
-from botli_dataclasses import ChallengeRequest
-from config import Config
-from engine import Engine
-from enums import ChallengeColor, PerfType
-from event_handler import EventHandler
-from game_manager import GameManager
-from logo import LOGO
-from utils import install_colored_print
+from botli.api import API
+from botli.botli_dataclasses import ChallengeRequest
+from botli.config import Config
+from botli.engine import Engine
+from botli.enums import ChallengeColor, PerfType
+from botli.event_handler import EventHandler
+from botli.game_manager import GameManager
+from botli.logo import LOGO
+from botli.utils import install_colored_print
 
 COMMANDS = {
     "blacklist": "Temporarily blacklists a user. Use config for permanent blacklisting. Usage: blacklist USERNAME",
@@ -367,7 +367,7 @@ class UserInterface:
             self._quit_task = asyncio.create_task(self._quit())
 
 
-if __name__ == "__main__":
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("commands", nargs="*", help="Commands that BotLi executes.")
     parser.add_argument("--config", "-c", default="config.yml", help="Path to config.yml.")
@@ -380,3 +380,7 @@ if __name__ == "__main__":
     logging.getLogger("chess.engine").setLevel(logging.DEBUG if args.debug_engine else logging.WARNING)
 
     asyncio.run(UserInterface().main(args.commands, args.config, args.upgrade), debug=args.debug)
+
+
+if __name__ == "__main__":
+    main()

@@ -7,8 +7,8 @@ import chess
 import chess.engine
 import chess.variant
 
-from configs import EngineConfig, LimitConfig, SyzygyConfig
-from utils import UCI_VARIANTS
+from botli.configs import EngineConfig, LimitConfig, SyzygyConfig
+from botli.utils import UCI_VARIANTS
 
 
 class Engine:
