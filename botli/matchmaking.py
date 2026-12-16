@@ -8,6 +8,7 @@ from botli.config import Config
 from botli.enums import BusyReason, PerfType, Variant
 from botli.exceptions import NoOpponentError
 from botli.opponents import Opponents
+from botli.utils import parse_time_control
 
 
 class Matchmaking:
@@ -119,9 +120,7 @@ class Matchmaking:
     def _get_matchmaking_types(self) -> list[MatchmakingType]:
         matchmaking_types: list[MatchmakingType] = []
         for name, type_config in self.config.matchmaking.types.items():
-            initial_time, increment = type_config.tc.split("+")
-            initial_time = int(float(initial_time) * 60) if initial_time else 0
-            increment = int(increment) if increment else 0
+            initial_time, increment = parse_time_control(type_config.tc)
             rated = True if type_config.rated is None else type_config.rated
             variant = Variant.STANDARD if type_config.variant is None else Variant(type_config.variant)
             perf_type = self._variant_to_perf_type(variant, initial_time, increment)
@@ -249,13 +248,6 @@ class Matchmaking:
             return PerfType.RAPID
 
         return PerfType.CLASSICAL
-
-    @staticmethod
-    def _perf_type_to_variant(perf_type: PerfType) -> Variant:
-        if perf_type in {PerfType.BULLET, PerfType.BLITZ, PerfType.RAPID, PerfType.CLASSICAL}:
-            return Variant.STANDARD
-
-        return Variant(perf_type)
 
     async def _get_busy_reason(self, bot: Bot) -> BusyReason | None:
         bot_status = await self.api.get_user_status(bot.username)

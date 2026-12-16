@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, nullcontext
 from typing import Any
 
 from botli.api import API
@@ -29,14 +29,14 @@ class CorrespondenceGame(Game):
         self._correspondence_slot = correspondence_slot
 
     @classmethod
-    async def create(
+    async def acreate(
         cls,
         api: API,
         config: Config,
         username: str,
         game_id: str,
-        correspondence_slot: Callable[[], AbstractAsyncContextManager[None]],
         color: str | None = None,
+        correspondence_slot: Callable[[], AbstractAsyncContextManager[None]] = nullcontext,
     ) -> "CorrespondenceGame":
         game_stream_queue, game_stream_task, info, lichess_game, chatter = await cls._setup(
             api, config, username, game_id

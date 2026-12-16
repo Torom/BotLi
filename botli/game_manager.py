@@ -216,8 +216,8 @@ class GameManager:
         token = game_color.set(color)
         try:
             if is_correspondence:
-                game = await CorrespondenceGame.create(
-                    self.api, self.config, self.username, game_event["id"], self.correspondence_slot, color
+                game = await CorrespondenceGame.acreate(
+                    self.api, self.config, self.username, game_event["id"], color, self.correspondence_slot
                 )
             else:
                 game = await Game.acreate(self.api, self.config, self.username, game_event["id"], color)

@@ -114,6 +114,6 @@ def ml_print(prefix: str, suffix: str) -> None:
 
 def parse_time_control(time_control: str) -> tuple[int, int]:
     initial_time_str, increment_str = time_control.split("+")
-    initial_time = int(float(initial_time_str) * 60)
-    increment = int(increment_str)
+    initial_time = int(float(initial_time_str) * 60) if initial_time_str else 0
+    increment = int(increment_str) if increment_str else 0
     return initial_time, increment

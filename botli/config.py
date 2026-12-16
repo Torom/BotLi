@@ -36,14 +36,14 @@ def _get_version() -> str:
         return "nogit"
 
 
-def _normalize_usernames(value: Any) -> list[str]:
+def _normalize_usernames(value: Any) -> set[str]:
     if not value:
-        return []
+        return set()
 
-    return [username.lower() for username in value]
+    return {username.lower() for username in value}
 
 
-NormalizedUsernames = Annotated[list[str], BeforeValidator(_normalize_usernames)]
+NormalizedUsernames = Annotated[set[str], BeforeValidator(_normalize_usernames)]
 
 
 class Config(BaseModel):
@@ -62,8 +62,8 @@ class Config(BaseModel):
     matchmaking: MatchmakingConfig
     tournament: TournamentConfig
     messages: MessagesConfig = Field(default_factory=MessagesConfig)
-    whitelist: NormalizedUsernames = Field(default_factory=list)
-    blacklist: NormalizedUsernames = Field(default_factory=list)
+    whitelist: NormalizedUsernames = Field(default_factory=set)
+    blacklist: NormalizedUsernames = Field(default_factory=set)
     online_blacklists: NoneToList = Field(default_factory=list)
     version: str = Field(default_factory=_get_version)
 

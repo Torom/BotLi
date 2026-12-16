@@ -152,7 +152,7 @@ class UserInterface:
             online_blacklist = [
                 username for username in map(str.lower, online_blacklist) if username not in self.config.whitelist
             ]
-            self.config.blacklist.extend(online_blacklist)
+            self.config.blacklist.update(online_blacklist)
             print(f'Blacklisted {len(online_blacklist)} users from "{url}".')
 
     async def _handle_command(self, command: str) -> None:
@@ -193,7 +193,7 @@ class UserInterface:
             print(COMMANDS["blacklist"])
             return
 
-        self.config.blacklist.append(command[1].lower())
+        self.config.blacklist.add(command[1].lower())
         print(f"Added {command[1]} to the blacklist.")
 
     def _challenge(self, command: list[str]) -> None:
@@ -343,7 +343,7 @@ class UserInterface:
             print(COMMANDS["whitelist"])
             return
 
-        self.config.whitelist.append(command[1].lower())
+        self.config.whitelist.add(command[1].lower())
         print(f"Added {command[1]} to the whitelist.")
 
     @staticmethod
