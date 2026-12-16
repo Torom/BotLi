@@ -127,7 +127,7 @@ class LichessGame:
             case "atomic":
                 return config.syzygy["atomic"]
             case _:
-                return SyzygyConfig(False, [], 0, False)
+                return SyzygyConfig(enabled=False)
 
     async def make_move(self) -> LichessMove:
         if source_move := await self.make_source_move():

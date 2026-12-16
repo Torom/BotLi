@@ -1,66 +1,100 @@
-from dataclasses import dataclass
-from typing import Any, Literal
+import os
+from typing import Annotated, Any, Literal, Self
+
+from pydantic import BaseModel, BeforeValidator, Field, ValidationInfo, field_validator, model_validator
 
 
-@dataclass
-class LimitConfig:
-    time: float | None
-    depth: int | None
-    nodes: int | None
+def _none_to_list(value: Any) -> Any:
+    return [] if value is None else value
+
+
+def _none_to_dict(value: Any) -> Any:
+    return {} if value is None else value
+
+
+def _stringify_dict_keys(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): v for k, v in value.items()}
+
+    return value
+
+
+NoneToList = Annotated[list[str], BeforeValidator(_none_to_list)]
+NoneToDict = Annotated[dict[str, Any], BeforeValidator(_none_to_dict)]
+
+
+class LimitConfig(BaseModel):
+    time: float | None = None
+    depth: int | None = None
+    nodes: int | None = None
 
     @property
     def is_configured(self) -> bool:
         return any((self.time, self.depth, self.nodes))
 
 
-@dataclass
-class EngineConfig:
+class EngineConfig(BaseModel):
     key: str
     dir: str
     path: str
     ponder: bool
     silence_stderr: bool
-    skip_test: bool
+    skip_test: bool = False
     move_overhead_multiplier: float
-    uci_options: dict[str, Any]
-    limits: LimitConfig
+    uci_options: NoneToDict = Field(default_factory=dict)
+    limits: Annotated[LimitConfig, BeforeValidator(_none_to_dict)] = Field(default_factory=LimitConfig)
     name: str | None = None
 
 
-@dataclass
-class TablebaseConfig:
+class TablebaseConfig(BaseModel):
     enabled: bool
-    paths: list[str]
-    max_pieces: int
+    paths: NoneToList = Field(default_factory=list)
+    max_pieces: int = 0
+
+    @model_validator(mode="after")
+    def _validate_paths(self) -> Self:
+        if self.enabled:
+            for path in self.paths:
+                if not os.path.isdir(path):
+                    raise ValueError(f'Tablebase directory "{path}" is not a directory.')
+
+        return self
 
 
-@dataclass
 class SyzygyConfig(TablebaseConfig):
-    instant_play: bool
+    instant_play: bool = False
+
+    @model_validator(mode="after")
+    def _normalize_syzygy(self) -> Self:
+        if not self.enabled:
+            self.paths = []
+            self.max_pieces = 0
+            self.instant_play = False
+        else:
+            self.paths = [os.path.abspath(path) for path in self.paths]
+
+        return self
 
 
-@dataclass
-class BooksConfig:
+class BooksConfig(BaseModel):
     selection: Literal["weighted_random", "uniform_random", "best_move"]
-    max_depth: int | None
-    max_moves: int | None
-    allow_repetitions: bool | None
+    max_depth: int | None = None
+    max_moves: int | None = None
+    allow_repetitions: bool | None = None
     names: dict[str, str]
 
 
-@dataclass
-class OpeningBooksConfig:
+class OpeningBooksConfig(BaseModel):
     enabled: bool
-    priority: int
-    read_learn: bool | None
-    books: dict[str, BooksConfig]
+    priority: int = 0
+    read_learn: bool | None = None
+    books: dict[str, BooksConfig] = Field(default_factory=dict)
 
 
-@dataclass
-class OpeningExplorerConfig:
+class OpeningExplorerConfig(BaseModel):
     enabled: bool
     priority: int
-    player: str | None
+    player: str | None = None
     only_without_book: bool
     use_for_variants: bool
     allow_repetitions: bool
@@ -70,12 +104,11 @@ class OpeningExplorerConfig:
     only_with_wins: bool
     selection: Literal["performance", "win_rate"]
     anti: bool
-    max_depth: int | None
-    max_moves: int | None
+    max_depth: int | None = None
+    max_moves: int | None = None
 
 
-@dataclass
-class LichessCloudConfig:
+class LichessCloudConfig(BaseModel):
     enabled: bool
     priority: int
     only_without_book: bool
@@ -85,12 +118,11 @@ class LichessCloudConfig:
     min_eval_depth: int
     min_time: int
     timeout: int
-    max_depth: int | None
-    max_moves: int | None
+    max_depth: int | None = None
+    max_moves: int | None = None
 
 
-@dataclass
-class ChessDBConfig:
+class ChessDBConfig(BaseModel):
     enabled: bool
     priority: int
     only_without_book: bool
@@ -99,12 +131,11 @@ class ChessDBConfig:
     min_time: int
     timeout: int
     best_move: bool
-    max_depth: int | None
-    max_moves: int | None
+    max_depth: int | None = None
+    max_moves: int | None = None
 
 
-@dataclass
-class AtomicDBConfig:
+class AtomicDBConfig(BaseModel):
     enabled: bool
     priority: int
     only_without_book: bool
@@ -112,19 +143,17 @@ class AtomicDBConfig:
     trust_eval: bool
     min_time: int
     timeout: int
-    max_depth: int | None
-    max_moves: int | None
+    max_depth: int | None = None
+    max_moves: int | None = None
 
 
-@dataclass
-class OnlineEGTBConfig:
+class OnlineEGTBConfig(BaseModel):
     enabled: bool
     min_time: int
     timeout: int
 
 
-@dataclass
-class OnlineMovesConfig:
+class OnlineMovesConfig(BaseModel):
     opening_explorer: OpeningExplorerConfig
     lichess_cloud: LichessCloudConfig
     chessdb: ChessDBConfig
@@ -132,57 +161,56 @@ class OnlineMovesConfig:
     online_egtb: OnlineEGTBConfig
 
 
-@dataclass
-class OfferDrawConfig:
+class OfferDrawConfig(BaseModel):
     enabled: bool
     score: int
     consecutive_moves: int
     min_game_length: int
     against_humans: bool
-    min_rating: int | None
+    min_rating: int | None = None
 
 
-@dataclass
-class ResignConfig:
+class ResignConfig(BaseModel):
     enabled: bool
     score: int
     consecutive_moves: int
     against_humans: bool
-    min_rating: int | None
+    min_rating: int | None = None
 
 
-@dataclass
-class ChallengeOpponentConfig:
+class ChallengeOpponentConfig(BaseModel):
     bullet_with_increment_only: bool
-    min_increment: int | None
-    max_increment: int | None
-    min_initial: int | None
-    max_initial: int | None
-    max_estimated_game_duration: int | None
-    min_days: int | None
-    allow_unlimited: bool
-    variants: list[str]
-    time_controls: list[str]
-    modes: list[str]
+    min_increment: int | None = None
+    max_increment: int | None = None
+    min_initial: int | None = None
+    max_initial: int | None = None
+    max_estimated_game_duration: int | None = None
+    min_days: int | None = None
+    allow_unlimited: bool = False
+    variants: NoneToList = Field(default_factory=list)
+    time_controls: NoneToList = Field(default_factory=list)
+    modes: NoneToList = Field(default_factory=list)
+
+    @field_validator("allow_unlimited", mode="before")
+    @classmethod
+    def _coerce_allow_unlimited(cls, value: Any) -> bool:
+        return bool(value)
 
 
-@dataclass
-class ChallengeConfig:
+class ChallengeConfig(BaseModel):
     concurrency: int
     max_takebacks: int
     human: ChallengeOpponentConfig
     bot: ChallengeOpponentConfig
 
 
-@dataclass
-class CorrespondenceConfig:
-    limits: LimitConfig
+class CorrespondenceConfig(BaseModel):
+    limits: Annotated[LimitConfig, BeforeValidator(_none_to_dict)] = Field(default_factory=LimitConfig)
 
 
-@dataclass
-class MatchmakingTypeConfig:
+class MatchmakingTypeConfig(BaseModel):
     tc: str
-    rated: bool | None
+    rated: bool | None = None
     variant: (
         Literal[
             "standard",
@@ -196,33 +224,47 @@ class MatchmakingTypeConfig:
             "threeCheck",
         ]
         | None
-    )
-    weight: int | None
-    multiplier: int | None
-    min_rating_diff: int | None
-    max_rating_diff: int | None
+    ) = None
+    weight: float | None = None
+    multiplier: int | None = None
+    min_rating_diff: int | None = None
+    max_rating_diff: int | None = None
+
+    @field_validator("tc")
+    @classmethod
+    def _validate_tc(cls, value: str) -> str:
+        if "+" not in value:
+            raise ValueError('Field "tc" must be in "initial_minutes+increment_seconds" format.')
+
+        return value
 
 
-@dataclass
-class MatchmakingConfig:
+class MatchmakingConfig(BaseModel):
     delay: int
     timeout: int
     selection: Literal["weighted_random", "sequential", "cyclic"]
-    types: dict[str, MatchmakingTypeConfig]
+    types: Annotated[dict[str, MatchmakingTypeConfig], BeforeValidator(_stringify_dict_keys)]
 
 
-@dataclass
-class TournamentConfig:
+class TournamentConfig(BaseModel):
     waiting_period: int
-    tracked_users: list[str]
-    tracked_teams: list[str]
-    own_team: str | None
-    variants: list[str]
+    tracked_users: NoneToList = Field(default_factory=list)
+    tracked_teams: NoneToList = Field(default_factory=list)
+    own_team: str | None = None
+    variants: NoneToList = Field(default_factory=list)
 
 
-@dataclass
-class MessagesConfig:
-    greeting: str | None
-    goodbye: str | None
-    greeting_spectators: str | None
-    goodbye_spectators: str | None
+class MessagesConfig(BaseModel):
+    greeting: str | None = None
+    goodbye: str | None = None
+    greeting_spectators: str | None = None
+    goodbye_spectators: str | None = None
+
+    @field_validator("greeting", "goodbye", "greeting_spectators", "goodbye_spectators")
+    @classmethod
+    def _filter_printeval(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is not None and value.strip() == "!printeval":
+            print(f'Ignoring message "{info.field_name}": "!printeval" is not allowed in messages.')
+            return None
+
+        return value

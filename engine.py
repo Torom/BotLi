@@ -53,7 +53,7 @@ class Engine:
             elif correspondence_limits and correspondence_limits.is_configured:
                 limit_config = correspondence_limits
             else:
-                limit_config = LimitConfig(10.0, None, None)
+                limit_config = LimitConfig(time=10.0)
         else:
             ponder = engine_config.ponder
             limit_config = engine_config.limits
@@ -69,7 +69,7 @@ class Engine:
         stderr = subprocess.DEVNULL if engine_config.silence_stderr else None
 
         transport, engine = await chess.engine.popen_uci(engine_config.path, cwd=engine_config.dir, stderr=stderr)
-        await cls._configure_engine(engine, engine_config, SyzygyConfig(False, [], 0, False))
+        await cls._configure_engine(engine, engine_config, SyzygyConfig(enabled=False))
         engine_config.name = engine.id.get("name")
 
         variants: list[type[chess.Board]] = []
