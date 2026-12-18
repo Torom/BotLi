@@ -14,7 +14,7 @@ dependencies = [
     "prompt-toolkit==3.0.53",
     "psutil==7.2.2",
     "pydantic==2.14.4",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "rich==15.0.0",
     "tenacity==9.2.1",
 ]
