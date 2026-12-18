@@ -1,9 +1,7 @@
 # BotLi
 
 [![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/6aS945KMFD?style=flat)](https://discord.gg/6aS945KMFD)
-[![pytest](https://github.com/Torom/BotLi/actions/workflows/pytest.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/pytest.yml)
-[![ty](https://github.com/Torom/BotLi/actions/workflows/ty.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/ty.yml)
-[![Ruff](https://github.com/Torom/BotLi/actions/workflows/ruff.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/ruff.yml)
+[![CI](https://github.com/Torom/BotLi/actions/workflows/ci.yml/badge.svg)](https://github.com/Torom/BotLi/actions/workflows/ci.yml)
 
 ## Overview
 
