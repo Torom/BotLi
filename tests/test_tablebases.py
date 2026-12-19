@@ -54,6 +54,7 @@ async def test_chesstb_dtm50_and_all_metrics_displayed(make_config: Callable[...
     tbs = _make_tablebases(cfg)
 
     fake_tb = MagicMock()
+    fake_tb.probe_wdl.return_value = -2
     fake_tb.probe.return_value = FakeChessTBProbe(wdl=-2, wdl50=-2, dtz=-5, dtm50=-12, dtc=(-2, -7))
     tbs.chesstb = fake_tb
 
@@ -76,6 +77,7 @@ async def test_chesstb_dtz_fallback_and_cursed_win(make_config: Callable[..., Co
 
     fake_tb = MagicMock()
     # raw_wdl = 2, wdl50 = 0 -> wdl = 1 (cursed win), dtm50 = -120 should NOT be used for wdl == 1
+    fake_tb.probe_wdl.return_value = -2
     fake_tb.probe.return_value = FakeChessTBProbe(wdl=-2, wdl50=0, dtz=-8, dtm50=-120)
     tbs.chesstb = fake_tb
 
@@ -159,11 +161,13 @@ async def test_drawn_endgame_prefers_fewest_opponent_draw_moves(make_config: Cal
 
         return 10
 
+    fake_syzygy.probe_wdl.side_effect = probe_by_fen
     fake_syzygy.probe_dtz.side_effect = probe_by_fen
     tbs.syzygy = fake_syzygy
 
     res = tbs._probe_tablebase(board, [move_a, move_b], TablebaseType.SYZYGY)
     assert res.move == move_b
+    fake_syzygy.probe_dtz.assert_not_called()
 
 
 async def test_max_pieces_plus_one_capture_and_mate_score_guards(make_config: Callable[..., Config]) -> None:
@@ -173,6 +177,7 @@ async def test_max_pieces_plus_one_capture_and_mate_score_guards(make_config: Ca
 
     fake_syzygy = MagicMock()
     # Opponent loses in 4 -> distance = 4 -> wdl = 2
+    fake_syzygy.probe_wdl.return_value = -2
     fake_syzygy.probe_dtz.return_value = -4
     tbs.syzygy = fake_syzygy
 
@@ -182,6 +187,7 @@ async def test_max_pieces_plus_one_capture_and_mate_score_guards(make_config: Ca
     assert res is not None and res.move in {chess.Move.from_uci("b2d2"), chess.Move.from_uci("c3d2")}
 
     # 4 pieces (max_pieces + 1) when wdl is only 1 (cursed win, > 100 halfmoves after capture resets clock) -> ignored
+    fake_syzygy.probe_wdl.return_value = -1
     fake_syzygy.probe_dtz.return_value = -101
     board_halfmove = chess.Board("8/8/8/8/8/2K5/1Q1p4/k7 w - - 10 1")
     assert await tbs.make_tablebase_move(board_halfmove, TablebaseType.SYZYGY) is None
@@ -200,3 +206,33 @@ async def test_max_pieces_plus_one_capture_and_mate_score_guards(make_config: Ca
     tbs_mate_gav.gaviota = fake_gaviota
     res_gav: Any = await tbs_mate_gav.make_tablebase_move(board_3pc, TablebaseType.GAVIOTA)
     assert res_gav is not None and "DTM: 5" in res_gav.public_message
+
+
+async def test_chesstb_wdl_first_skips_full_probe_on_draws_and_non_best_moves(
+    make_config: Callable[..., Config],
+) -> None:
+    cfg = make_config()
+    cfg.chesstb.max_pieces = 6
+    tbs = _make_tablebases(cfg)
+
+    board = chess.Board("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
+    move_draw1 = chess.Move.from_uci("e2e3")
+    move_draw2 = chess.Move.from_uci("e2d2")
+    move_loss = chess.Move.from_uci("e2f2")
+
+    fake_tb = MagicMock()
+    fake_tb.probe_wdl.side_effect = lambda b: 2 if b.piece_at(chess.F2) else 0
+    tbs.chesstb = fake_tb
+
+    # Drawn position -> full probe() is NEVER called
+    res_draw = tbs._probe_tablebase(board, [move_draw1, move_draw2, move_loss], TablebaseType.CHESSTB)
+    assert res_draw.wdl == 0
+    fake_tb.probe.assert_not_called()
+
+    # Winning position -> full probe() called ONLY for the single winning candidate
+    move_win = chess.Move.from_uci("e2e4")
+    fake_tb.probe_wdl.side_effect = lambda b: -2 if b.piece_at(chess.E4) else 2
+    fake_tb.probe.return_value = FakeChessTBProbe(wdl=-2, wdl50=-2, dtm50=-10)
+    res_win = tbs._probe_tablebase(board, [move_win, move_loss, move_draw1], TablebaseType.CHESSTB)
+    assert res_win.move == move_win
+    assert fake_tb.probe.call_count == 1

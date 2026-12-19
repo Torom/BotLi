@@ -154,6 +154,75 @@ class Tablebases:
     def _probe_tablebase(
         self, board: chess.Board, moves: Iterable[chess.Move], tb_type: TablebaseType
     ) -> TablebaseResult:
+        if tb_type == TablebaseType.GAVIOTA:
+            return self._probe_tablebase_single_pass(board, moves, tb_type)
+
+        board_copy = board.copy(stack=False)
+        best_raw_wdl = -3
+        candidate_moves: list[chess.Move] = []
+
+        for move in moves:
+            board_copy.push(move)
+
+            if board_copy.is_checkmate():
+                return TablebaseResult(move, 2, dtm=0)
+
+            raw_wdl = self._probe_wdl(board_copy, tb_type)
+            if raw_wdl > best_raw_wdl:
+                best_raw_wdl = raw_wdl
+                candidate_moves = [move]
+            elif raw_wdl == best_raw_wdl:
+                candidate_moves.append(move)
+
+            board_copy.pop()
+
+        if not candidate_moves:
+            return TablebaseResult(chess.Move.null(), -2, 1_000_000)
+
+        if best_raw_wdl == 0:
+            return self._select_best_draw_move(board_copy, candidate_moves, tb_type)
+
+        best = TablebaseResult(chess.Move.null(), -2, 1_000_000)
+        for move in candidate_moves:
+            board_copy.push(move)
+            current = self._probe_position(board_copy, move, tb_type)
+            if not best.move or current.wdl > best.wdl or (current.wdl == best.wdl and current.metric < best.metric):
+                best = current
+            board_copy.pop()
+
+        return best
+
+    def _select_best_draw_move(
+        self, board_copy: chess.Board, candidate_moves: list[chess.Move], tb_type: TablebaseType
+    ) -> TablebaseResult:
+        if len(candidate_moves) == 1:
+            return TablebaseResult(candidate_moves[0], 0)
+
+        best_move = candidate_moves[0]
+        best_opponent_draw_moves = 1_000_000
+
+        for move in candidate_moves:
+            board_copy.push(move)
+            opponent_draw_moves = 0
+            for opponent_move in board_copy.legal_moves:
+                board_copy.push(opponent_move)
+
+                if self._probe_wdl(board_copy, tb_type) == 0:
+                    opponent_draw_moves += 1
+
+                board_copy.pop()
+
+            if opponent_draw_moves < best_opponent_draw_moves:
+                best_move = move
+                best_opponent_draw_moves = opponent_draw_moves
+
+            board_copy.pop()
+
+        return TablebaseResult(best_move, 0)
+
+    def _probe_tablebase_single_pass(
+        self, board: chess.Board, moves: Iterable[chess.Move], tb_type: TablebaseType
+    ) -> TablebaseResult:
         best = TablebaseResult(chess.Move.null(), -2, 1_000_000)
         best_opponent_draw_moves = 0
 
@@ -172,7 +241,7 @@ class Tablebases:
                 for opponent_move in board_copy.legal_moves:
                     board_copy.push(opponent_move)
 
-                    if self._probe_position(board_copy, opponent_move, tb_type).wdl == 0:
+                    if self._probe_wdl(board_copy, tb_type) == 0:
                         opponent_draw_moves += 1
 
                     board_copy.pop()
@@ -196,6 +265,26 @@ class Tablebases:
             board_copy.pop()
 
         return best
+
+    def _probe_wdl(self, board: chess.Board, tb_type: TablebaseType) -> int:
+        match tb_type:
+            case TablebaseType.GAVIOTA:
+                assert self.gaviota
+                distance = -self.gaviota.probe_dtm(board)
+                return self._value_to_wdl(distance, board.halfmove_clock)
+            case TablebaseType.SYZYGY:
+                assert self.syzygy
+                return -self.syzygy.probe_wdl(board)
+            case TablebaseType.CHESSTB:
+                if board.piece_count() <= 2:
+                    return 0
+
+                assert self.chesstb
+                wdl = self.chesstb.probe_wdl(board)
+                if wdl is None:
+                    raise chess.chesstb.MissingTableError("Position not in ChessTB")
+
+                return -wdl
 
     def _probe_position(self, board: chess.Board, move: chess.Move, tb_type: TablebaseType) -> TablebaseResult:
         match tb_type:
