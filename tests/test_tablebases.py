@@ -122,51 +122,22 @@ async def test_chesstb_missing_table_and_missing_distance_raise(make_config: Cal
         tbs._probe_position(board, chess.Move.from_uci("c3d3"), TablebaseType.CHESSTB)
 
 
-async def test_drawn_endgame_prefers_fewest_opponent_draw_moves(make_config: Callable[..., Config]) -> None:
+async def test_drawn_endgame_prefers_fewest_opponent_legal_moves(make_config: Callable[..., Config]) -> None:
     cfg = make_config()
     cfg.syzygy["standard"].max_pieces = 6
     tbs = _make_tablebases(cfg)
 
-    board = chess.Board("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
-    move_a = chess.Move.from_uci("e2e3")
-    move_b = chess.Move.from_uci("e2d2")
-
-    after_a = board.copy(stack=False)
-    after_a.push(move_a)
-    fen_a = after_a.fen().split(" ", 1)[0]
-
-    after_b = board.copy(stack=False)
-    after_b.push(move_b)
-    fen_b = after_b.fen().split(" ", 1)[0]
-
-    # move_a gives opponent 2 drawing replies; move_b gives opponent 1 drawing reply -> move_b preferred.
-    b_replies = list(after_b.legal_moves)
-    after_b_reply0 = after_b.copy(stack=False)
-    after_b_reply0.push(b_replies[0])
-    fen_b_reply0 = after_b_reply0.fen().split(" ", 1)[0]
-
-    draw_fens = {fen_a, fen_b, fen_b_reply0}
-    a_replies = list(after_a.legal_moves)
-    for r in a_replies[:2]:
-        tmp = after_a.copy(stack=False)
-        tmp.push(r)
-        draw_fens.add(tmp.fen().split(" ", 1)[0])
+    board = chess.Board("3k4/8/8/8/8/8/4R3/4K3 w - - 0 1")
+    move_quiet = chess.Move.from_uci("e2f2")
+    move_check = chess.Move.from_uci("e2d2")
 
     fake_syzygy = MagicMock()
-
-    def probe_by_fen(b: chess.Board) -> int:
-        piece_fen = b.fen().split(" ", 1)[0]
-        if piece_fen in draw_fens:
-            return 0
-
-        return 10
-
-    fake_syzygy.probe_wdl.side_effect = probe_by_fen
-    fake_syzygy.probe_dtz.side_effect = probe_by_fen
+    fake_syzygy.probe_wdl.return_value = 0
     tbs.syzygy = fake_syzygy
 
-    res = tbs._probe_tablebase(board, [move_a, move_b], TablebaseType.SYZYGY)
-    assert res.move == move_b
+    res = tbs._probe_tablebase(board, [move_quiet, move_check], TablebaseType.SYZYGY)
+    assert res.move == move_check
+    assert fake_syzygy.probe_wdl.call_count == 2
     fake_syzygy.probe_dtz.assert_not_called()
 
 

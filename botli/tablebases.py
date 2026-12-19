@@ -180,7 +180,7 @@ class Tablebases:
             return TablebaseResult(chess.Move.null(), -2, 1_000_000)
 
         if best_raw_wdl == 0:
-            return self._select_best_draw_move(board_copy, candidate_moves, tb_type)
+            return self._select_best_draw_move(board_copy, candidate_moves)
 
         best = TablebaseResult(chess.Move.null(), -2, 1_000_000)
         for move in candidate_moves:
@@ -192,31 +192,22 @@ class Tablebases:
 
         return best
 
-    def _select_best_draw_move(
-        self, board_copy: chess.Board, candidate_moves: list[chess.Move], tb_type: TablebaseType
-    ) -> TablebaseResult:
+    @staticmethod
+    def _select_best_draw_move(board_copy: chess.Board, candidate_moves: list[chess.Move]) -> TablebaseResult:
         if len(candidate_moves) == 1:
             return TablebaseResult(candidate_moves[0], 0)
 
         best_move = candidate_moves[0]
-        best_opponent_draw_moves = 1_000_000
+        best_opponent_moves = 1_000_000
 
         for move in candidate_moves:
             board_copy.push(move)
-            opponent_draw_moves = 0
-            for opponent_move in board_copy.legal_moves:
-                board_copy.push(opponent_move)
-
-                if self._probe_wdl(board_copy, tb_type) == 0:
-                    opponent_draw_moves += 1
-
-                board_copy.pop()
-
-            if opponent_draw_moves < best_opponent_draw_moves:
-                best_move = move
-                best_opponent_draw_moves = opponent_draw_moves
-
+            opponent_moves = board_copy.legal_moves.count()
             board_copy.pop()
+
+            if opponent_moves < best_opponent_moves:
+                best_move = move
+                best_opponent_moves = opponent_moves
 
         return TablebaseResult(best_move, 0)
 
@@ -224,7 +215,7 @@ class Tablebases:
         self, board: chess.Board, moves: Iterable[chess.Move], tb_type: TablebaseType
     ) -> TablebaseResult:
         best = TablebaseResult(chess.Move.null(), -2, 1_000_000)
-        best_opponent_draw_moves = 0
+        best_opponent_moves = 0
 
         board_copy = board.copy(stack=False)
 
@@ -235,32 +226,19 @@ class Tablebases:
                 return TablebaseResult(move, 2, dtm=0)
 
             current = self._probe_position(board_copy, move, tb_type)
-
-            opponent_draw_moves = 0
-            if best.wdl <= 0 and current.wdl == 0:
-                for opponent_move in board_copy.legal_moves:
-                    board_copy.push(opponent_move)
-
-                    if self._probe_wdl(board_copy, tb_type) == 0:
-                        opponent_draw_moves += 1
-
-                    board_copy.pop()
+            opponent_moves = board_copy.legal_moves.count() if best.wdl <= 0 and current.wdl == 0 else 0
 
             is_better = (
                 not best.move
                 or current.wdl > best.wdl
                 or (
                     current.wdl == best.wdl
-                    and (
-                        opponent_draw_moves < best_opponent_draw_moves
-                        if current.wdl == 0
-                        else current.metric < best.metric
-                    )
+                    and (opponent_moves < best_opponent_moves if current.wdl == 0 else current.metric < best.metric)
                 )
             )
             if is_better:
                 best = current
-                best_opponent_draw_moves = opponent_draw_moves
+                best_opponent_moves = opponent_moves
 
             board_copy.pop()
 
